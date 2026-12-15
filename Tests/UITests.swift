@@ -4,14 +4,20 @@ final class SpyNudge: Nudger {
   var log = [String]()
   var ready: Bool { true }
   func enable(_ done: @escaping (Bool) -> Void) { done(true) }
-  func schedule(at date: Date) {
+  func start(until date: Date) {
     precondition(abs(date.timeIntervalSinceNow - 6) < 0.5)
     log.append("schedule")
   }
+  func finish() { log.append("finish") }
   func cancel() { log.append("cancel") }
 }
 
 func runUITests(_ breaks: Breaks) {
+  let bark = PushNudge(template: "https://api.day.app/KEY/{title}/{body}?level=active")
+  let u = bark.url(title: "🐾 Walk complete", body: "a/b & c?")!.absoluteString
+  precondition(
+    u == "https://api.day.app/KEY/%F0%9F%90%BE%20Walk%20complete/a%2Fb%20%26%20c%3F?level=active", u)
+  precondition(PushNudge(template: "not a url {title}").url(title: "x", body: "y") == nil)
   let spy = SpyNudge()
   breaks.nudge = spy
   breaks.toggleNudge()
@@ -37,7 +43,7 @@ func runUITests(_ breaks: Breaks) {
   }
   DispatchQueue.main.asyncAfter(deadline: .now() + 14) {
     precondition(breaks.stage == .work && breaks.windows.isEmpty && breaks.remaining > 1190)
-    precondition(spy.log == ["schedule"], "a finished walk must keep its nudge")
+    precondition(spy.log == ["schedule", "finish"], "a finished walk sends and keeps its nudge")
     breaks.invite()
     precondition(breaks.zone == 1)
     click("exit")
@@ -48,7 +54,8 @@ func runUITests(_ breaks: Breaks) {
     click("go")
     click("exit")
     precondition(breaks.count == 1 && breaks.remaining == 1200)
-    precondition(spy.log == ["schedule", "schedule", "cancel"], "early stop must cancel")
+    precondition(
+      spy.log == ["schedule", "finish", "schedule", "cancel"], "early stop must cancel, not finish")
     breaks.toggleNudge()
     precondition(!breaks.nudging && spy.log.last == "cancel")
     for i in 0..<6 {

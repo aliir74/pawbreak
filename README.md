@@ -39,9 +39,22 @@ defaults write io.github.aliir74.PawBreak NudgeList -string "Personal"
 
 PawBreak is signed locally, so macOS may ask for Reminders access again after a rebuild.
 
+### Buzz only for PawBreak
+
+iOS sets sound and Watch haptics per app, so a Reminders nudge buzzes only if all your reminders do. To keep Reminders quiet, send the nudge through a push app such as [Bark](https://github.com/Finb/Bark) or [ntfy](https://ntfy.sh) and turn on sound and Watch mirroring for that app alone. Quit PawBreak, set a push URL with `{title}` and `{body}` placeholders, then reopen it and turn on the nudge:
+
+```sh
+# Bark
+defaults write io.github.aliir74.PawBreak PushURL -string "https://api.day.app/<key>/{title}/{body}"
+# ntfy
+defaults write io.github.aliir74.PawBreak PushURL -string "https://ntfy.sh/<topic>/publish?title={title}&message={body}"
+```
+
+With a push URL set, PawBreak skips Reminders. It sends the push when the timer reaches zero and keeps the Mac from idle sleep during the walk so it is awake to send. Closing the lid stops it. An early stop sends nothing.
+
 ## Privacy
 
-PawBreak uses a timer. It has no network calls, analytics, camera access, or step tracking. Your progress stays on this Mac. The optional Watch nudge writes one reminder at a time to Apple Reminders, which iCloud syncs to your devices.
+PawBreak uses a timer. It makes no network calls unless you set a push URL, and analytics, camera access, or step tracking. Your progress stays on this Mac. The optional Watch nudge writes one reminder at a time to Apple Reminders, which iCloud syncs to your devices. If you set a push URL, PawBreak calls only that URL, once at the end of each walk.
 
 To personalize the greeting, quit PawBreak, replace Sam with your name, then reopen the app.
 

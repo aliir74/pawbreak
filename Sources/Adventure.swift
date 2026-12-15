@@ -117,7 +117,7 @@ class Breaks: NSObject {
   let nudgeItem = NSMenuItem(
     title: "Nudge my Apple Watch when a walk ends", action: #selector(toggleNudge),
     keyEquivalent: "")
-  var nudge: Nudger = ReminderNudge()
+  var nudge: Nudger = makeNudge()
   var nudging = !test && store.bool(forKey: "WatchNudge")
   var count = test ? 0 : store.integer(forKey: "trails")
   var stage = Stage.work, paused = false, remaining = 1200, zone = 0, quest = 0
@@ -168,6 +168,7 @@ class Breaks: NSObject {
       if remaining == 0 {
         count += 1
         if !test { store.set(count, forKey: "trails") }
+        if nudging { nudge.finish() }
         stage = .celebrate
         end = Date().addingTimeInterval(test ? 3.5 : 5)
         show()
@@ -246,7 +247,7 @@ class Breaks: NSObject {
     remaining = 300
     end = Date().addingTimeInterval(duration)
     stage = .walk
-    if nudging { nudge.schedule(at: end) }
+    if nudging { nudge.start(until: end) }
     show()
   }
   var taps = [0, 0]
