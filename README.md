@@ -50,7 +50,13 @@ defaults write io.github.aliir74.PawBreak PushURL -string "https://api.day.app/<
 defaults write io.github.aliir74.PawBreak PushURL -string "https://ntfy.sh/<topic>/publish?title={title}&message={body}"
 ```
 
-If you use a Focus such as Work, allow the push app in that Focus, or the alert waits silently in Notification Center. With a push URL set, PawBreak skips Reminders. It sends the push when the timer reaches zero and keeps the Mac from idle sleep during the walk so it is awake to send. Closing the lid stops it. An early stop sends nothing.
+For the Watch to buzz, set up the push app on the iPhone:
+
+1. In **Settings › Notifications › <app>**, turn on **Lock Screen**, **Banners** and **Sounds**. An app limited to Notification Center never reaches the Watch, and it is missing from the Watch app's mirror list.
+2. In the **Watch** app, open **Notifications**, scroll to **Mirror iPhone alerts from**, and turn the app on.
+3. If you use a Focus such as Work, add the app to that Focus's allowed apps, or the alert waits silently in Notification Center.
+
+With a push URL set, PawBreak skips Reminders. It sends the push when the timer reaches zero and keeps the Mac from idle sleep during the walk so it is awake to send. Closing the lid stops it. An early stop sends nothing.
 
 ## Privacy
 
