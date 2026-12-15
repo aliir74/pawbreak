@@ -47,8 +47,9 @@ final class ReminderNudge: Nudger {
     r.calendar = list
     r.title = "🐾 Walk complete. Hermes and Misha saved your gems."
     r.notes = "From PawBreak. It removes this reminder when your next walk starts."
+    r.timeZone = TimeZone.current
     r.dueDateComponents = Calendar.current.dateComponents(
-      [.year, .month, .day, .hour, .minute, .second], from: date)
+      [.timeZone, .year, .month, .day, .hour, .minute, .second], from: date)
     r.addAlarm(EKAlarm(absoluteDate: date))
     do {
       try events.save(r, commit: true)
