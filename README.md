@@ -44,13 +44,13 @@ PawBreak is signed locally, so macOS may ask for Reminders access again after a 
 iOS sets sound and Watch haptics per app, so a Reminders nudge buzzes only if all your reminders do. To keep Reminders quiet, send the nudge through a push app such as [Bark](https://github.com/Finb/Bark) or [ntfy](https://ntfy.sh) and turn on sound and Watch mirroring for that app alone. Quit PawBreak, set a push URL with `{title}` and `{body}` placeholders, then reopen it and turn on the nudge:
 
 ```sh
-# Bark
-defaults write io.github.aliir74.PawBreak PushURL -string "https://api.day.app/<key>/{title}/{body}"
+# Bark (timeSensitive lets it through a Focus that allows time-sensitive alerts)
+defaults write io.github.aliir74.PawBreak PushURL -string "https://api.day.app/<key>/{title}/{body}?level=timeSensitive"
 # ntfy
 defaults write io.github.aliir74.PawBreak PushURL -string "https://ntfy.sh/<topic>/publish?title={title}&message={body}"
 ```
 
-With a push URL set, PawBreak skips Reminders. It sends the push when the timer reaches zero and keeps the Mac from idle sleep during the walk so it is awake to send. Closing the lid stops it. An early stop sends nothing.
+If you use a Focus such as Work, allow the push app in that Focus, or the alert waits silently in Notification Center. With a push URL set, PawBreak skips Reminders. It sends the push when the timer reaches zero and keeps the Mac from idle sleep during the walk so it is awake to send. Closing the lid stops it. An early stop sends nothing.
 
 ## Privacy
 

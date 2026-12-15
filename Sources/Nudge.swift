@@ -21,7 +21,7 @@ func makeNudge() -> Nudger {
 }
 
 /// Calls a push URL when the walk ends, for example Bark
-/// (`https://api.day.app/<key>/{title}/{body}`) or ntfy
+/// (`https://api.day.app/<key>/{title}/{body}?level=timeSensitive`) or ntfy
 /// (`https://ntfy.sh/<topic>/publish?title={title}&message={body}`).
 /// It sends at the end rather than queueing ahead, so an early stop needs nothing cancelled,
 /// and keeps the Mac from idle sleep during the walk so it is awake to send.
