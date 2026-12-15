@@ -114,6 +114,11 @@ class Breaks: NSObject {
   let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   let pauseItem = NSMenuItem(title: "Pause reminders", action: #selector(toggle), keyEquivalent: "")
   let scoreItem = NSMenuItem()
+  let nudgeItem = NSMenuItem(
+    title: "Nudge my Apple Watch when a walk ends", action: #selector(toggleNudge),
+    keyEquivalent: "")
+  var nudge: Nudger = ReminderNudge()
+  var nudging = !test && store.bool(forKey: "WatchNudge")
   var count = test ? 0 : store.integer(forKey: "trails")
   var stage = Stage.work, paused = false, remaining = 1200, zone = 0, quest = 0
   var windows = [NSPanel](), actors = [Actors](), overlays = [Overlay]()
@@ -127,6 +132,7 @@ class Breaks: NSObject {
     for entry in [
       scoreItem, NSMenuItem.separator(),
       NSMenuItem(title: "Take a walk now", action: #selector(invite), keyEquivalent: ""), pauseItem,
+      nudgeItem,
       NSMenuItem(title: "Quit PawBreak", action: #selector(quit), keyEquivalent: ""),
     ] {
       entry.target = self
@@ -135,6 +141,7 @@ class Breaks: NSObject {
     item.menu = m
     item.button?.image = NSImage(
       systemSymbolName: "figure.walk", accessibilityDescription: "Walk break")
+    if nudging && nudge.ready { nudge.cancel() }
     update()
     Timer.scheduledTimer(withTimeInterval: test ? 0.1 : 1, repeats: true) { _ in self.tick() }
     NotificationCenter.default.addObserver(
@@ -146,6 +153,7 @@ class Breaks: NSObject {
     let symbol = stage == .invite ? " 🐾" : stage == .celebrate ? " +5" : " \((remaining+59)/60)m"
     item.button?.title = paused ? " Ⅱ" : symbol
     pauseItem.title = paused ? "Resume reminders" : "Pause reminders"
+    nudgeItem.state = nudging ? .on : .off
     scoreItem.title = "\(count*5) gems   ·   \(zones[count%zones.count])"
   }
   func tick() {
@@ -183,6 +191,7 @@ class Breaks: NSObject {
     overlays = []
   }
   @objc func skip() {
+    if stage == .walk { nudge.cancel() }
     hide()
     stage = .work
     remaining = 1200
@@ -197,7 +206,33 @@ class Breaks: NSObject {
     paused.toggle()
     skip()
   }
-  @objc func quit() { app.terminate(nil) }
+  @objc func quit() {
+    if stage == .walk { nudge.cancel() }
+    app.terminate(nil)
+  }
+  @objc func toggleNudge() {
+    if nudging {
+      nudging = false
+      nudge.cancel()
+    } else {
+      nudge.enable { ok in
+        self.nudging = ok
+        if !ok {
+          app.activate(ignoringOtherApps: true)
+          let alert = NSAlert()
+          alert.messageText = "PawBreak can’t reach Reminders"
+          alert.informativeText =
+            "Allow PawBreak in System Settings › Privacy & Security › Reminders, then turn the nudge on again."
+          alert.runModal()
+        }
+        if !test { store.set(self.nudging, forKey: "WatchNudge") }
+        self.update()
+      }
+      return
+    }
+    if !test { store.set(nudging, forKey: "WatchNudge") }
+    update()
+  }
   @objc func invite() {
     guard stage == .work else { return }
     paused = false
@@ -211,6 +246,7 @@ class Breaks: NSObject {
     remaining = 300
     end = Date().addingTimeInterval(duration)
     stage = .walk
+    if nudging { nudge.schedule(at: end) }
     show()
   }
   var taps = [0, 0]

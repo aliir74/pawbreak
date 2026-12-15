@@ -12,4 +12,6 @@
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSRemindersUsageDescription</key><string>PawBreak adds one reminder when a walk starts so your iPhone and Apple Watch tap you when it ends.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>PawBreak adds one reminder when a walk starts so your iPhone and Apple Watch tap you when it ends, and removes it afterwards.</string>
 </dict></plist>
