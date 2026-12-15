@@ -27,6 +27,21 @@ func runUITests(_ breaks: Breaks) {
       breaks.windows.first!.contentView!.subviews.first { $0.identifier?.rawValue == id } as! Action
     b.performClick(nil)
   }
+  var idle = 0.0, video = false
+  breaks.idleSeconds = { idle }
+  breaks.watching = { video }
+  breaks.remaining = 100
+  idle = 90
+  breaks.tick()
+  precondition(breaks.remaining == 100 && breaks.away)
+  video = true
+  breaks.tick()
+  precondition(breaks.remaining == 99 && !breaks.away)
+  video = false
+  idle = 400
+  breaks.tick()
+  precondition(breaks.remaining == 1200 && breaks.stage == .work)
+  idle = 0
   breaks.remaining = 1
   breaks.tick()
   precondition(!breaks.windows.isEmpty)
@@ -74,7 +89,8 @@ func runUITests(_ breaks: Breaks) {
     breaks.tick()
     precondition(breaks.paused && breaks.remaining == 1200)
     print(
-      "PASS: prompt, timer, reward, automatic reset, unlock, dismissal, early stop, pause, watch nudge"
+      "PASS: idle pause, video counts, idle reset, prompt, timer, reward, automatic reset, unlock,"
+        + " dismissal, early stop, pause, watch nudge"
     )
     exit(0)
   }

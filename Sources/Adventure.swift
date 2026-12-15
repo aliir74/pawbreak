@@ -1,4 +1,5 @@
 import Cocoa
+import IOKit.pwr_mgt
 
 let app = NSApplication.shared
 #if UITEST
@@ -110,6 +111,20 @@ class Action: NSButton {
     }
   }
 }
+/// Seconds since the last keyboard, mouse or trackpad event.
+func inputIdleSeconds() -> Double {
+  CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+}
+/// True while an app keeps the display awake, which browsers and players do during video playback.
+func videoPlaying() -> Bool {
+  var status: Unmanaged<CFDictionary>?
+  guard IOPMCopyAssertionsStatus(&status) == kIOReturnSuccess,
+    let dict = status?.takeRetainedValue() as? [String: Any]
+  else { return false }
+  return ["PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion"].contains {
+    (dict[$0] as? Int ?? 0) > 0
+  }
+}
 class Breaks: NSObject {
   let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   let pauseItem = NSMenuItem(title: "Pause reminders", action: #selector(toggle), keyEquivalent: "")
@@ -126,6 +141,10 @@ class Breaks: NSObject {
   let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
   let duration: Double = test ? 6 : 300
   var started = ProcessInfo.processInfo.systemUptime
+  /// After this much time without input, the work timer stops counting.
+  let idleLimit: Double = 60
+  var idleSeconds = inputIdleSeconds, watching = videoPlaying
+  var away = false
   func setup() {
     item.button?.toolTip = "PawBreak"
     let m = NSMenu()
@@ -151,7 +170,7 @@ class Breaks: NSObject {
   @objc func refresh() { if stage != .work { show() } }
   func update() {
     let symbol = stage == .invite ? " 🐾" : stage == .celebrate ? " +5" : " \((remaining+59)/60)m"
-    item.button?.title = paused ? " Ⅱ" : symbol
+    item.button?.title = paused ? " Ⅱ" : stage == .work && away ? " 💤" : symbol
     pauseItem.title = paused ? "Resume reminders" : "Pause reminders"
     nudgeItem.state = nudging ? .on : .off
     scoreItem.title = "\(count*5) gems   ·   \(zones[count%zones.count])"
@@ -160,6 +179,15 @@ class Breaks: NSObject {
     if paused { return }
     switch stage {
     case .work:
+      let idle = idleSeconds()
+      if idle >= idleLimit && !watching() {
+        // Away from the Mac: stop counting. Five minutes away is a break already taken.
+        if idle >= 300 { remaining = 1200 }
+        away = true
+        update()
+        return
+      }
+      away = false
       remaining -= 1
       if remaining <= 0 { invite() }
     case .invite: return

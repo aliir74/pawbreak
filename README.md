@@ -24,6 +24,7 @@ This builds and signs the app locally, copies it to `~/Applications`, and opens 
 - The prompt covers all displays. Start a walk or click **I can’t walk right now** and confirm to dismiss it. You can end a walk early at any time.
 - The cats collect a gem each minute. Finish the timer to save all five gems and move to the next of six trails. After the celebration, the next 20-minute interval starts automatically.
 - Pause reminders from the menu bar before a presentation. Resuming starts a fresh interval.
+- The 20 minutes count only while you use your Mac. After a minute with no mouse or keyboard input the timer stops (the menu bar shows 💤), unless a video is playing. Five minutes away counts as a break, so the next interval starts fresh.
 
 ## Apple Watch nudge
 
@@ -60,7 +61,7 @@ With a push URL set, PawBreak skips Reminders. It sends the push when the timer 
 
 ## Privacy
 
-PawBreak uses a timer. It makes no network calls unless you set a push URL, and it has no analytics, camera access, or step tracking. Your progress stays on this Mac. The optional Watch nudge writes one reminder at a time to Apple Reminders, which iCloud syncs to your devices. If you set a push URL, PawBreak calls only that URL, once at the end of each walk.
+PawBreak uses a timer and the system idle time. It makes no network calls unless you set a push URL, and it has no analytics, camera access, or step tracking. Your progress stays on this Mac. The optional Watch nudge writes one reminder at a time to Apple Reminders, which iCloud syncs to your devices. If you set a push URL, PawBreak calls only that URL, once at the end of each walk.
 
 To personalize the greeting, quit PawBreak, replace Sam with your name, then reopen the app.
 
