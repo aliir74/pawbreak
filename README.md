@@ -54,7 +54,7 @@ With a push URL set, PawBreak skips Reminders. It sends the push when the timer 
 
 ## Privacy
 
-PawBreak uses a timer. It makes no network calls unless you set a push URL, and analytics, camera access, or step tracking. Your progress stays on this Mac. The optional Watch nudge writes one reminder at a time to Apple Reminders, which iCloud syncs to your devices. If you set a push URL, PawBreak calls only that URL, once at the end of each walk.
+PawBreak uses a timer. It makes no network calls unless you set a push URL, and it has no analytics, camera access, or step tracking. Your progress stays on this Mac. The optional Watch nudge writes one reminder at a time to Apple Reminders, which iCloud syncs to your devices. If you set a push URL, PawBreak calls only that URL, once at the end of each walk.
 
 To personalize the greeting, quit PawBreak, replace Sam with your name, then reopen the app.
 
