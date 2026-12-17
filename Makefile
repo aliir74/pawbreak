@@ -13,7 +13,7 @@ build: $(SOURCES) Resources/Info.plist .build/PawBreak.icns
 	codesign --force --sign - $(APP)
 	codesign --verify --strict $(APP)
 
-.build/PawBreak.icns: Sources/Art.swift scripts/Icon.swift
+.build/PawBreak.icns: Sources/Art.swift Sources/Progress.swift scripts/Icon.swift
 	mkdir -p .build/PawBreak.iconset
 	swiftc $^ -o .build/icon
 	.build/icon .build/PawBreak.iconset

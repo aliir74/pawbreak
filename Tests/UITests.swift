@@ -16,7 +16,8 @@ func runUITests(_ breaks: Breaks) {
   let bark = PushNudge(template: "https://api.day.app/KEY/{title}/{body}?level=active")
   let u = bark.url(title: "🐾 Walk complete", body: "a/b & c?")!.absoluteString
   precondition(
-    u == "https://api.day.app/KEY/%F0%9F%90%BE%20Walk%20complete/a%2Fb%20%26%20c%3F?level=active", u)
+    u == "https://api.day.app/KEY/%F0%9F%90%BE%20Walk%20complete/a%2Fb%20%26%20c%3F?level=active", u
+  )
   precondition(PushNudge(template: "not a url {title}").url(title: "x", body: "y") == nil)
   let spy = SpyNudge()
   breaks.nudge = spy
@@ -27,71 +28,189 @@ func runUITests(_ breaks: Breaks) {
       breaks.windows.first!.contentView!.subviews.first { $0.identifier?.rawValue == id } as! Action
     b.performClick(nil)
   }
-  var idle = 0.0, video = false
+  var idle = 0.0
+  var video = false
   breaks.idleSeconds = { idle }
   breaks.watching = { video }
-  breaks.remaining = 100
+  func snapshot(_ view: NSView, _ file: String) {
+    let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
+    view.cacheDisplay(in: view.bounds, to: rep)
+    try! rep.representation(using: .png, properties: [:])!.write(
+      to: URL(fileURLWithPath: file + ".png"))
+  }
+  func day() -> WalkDay { breaks.progress.week(ending: Date()).last!.day }
+
+  breaks.clock.remaining = 100
   idle = 90
   breaks.tick()
-  precondition(breaks.remaining == 100 && breaks.away)
+  precondition(breaks.clock.remaining == 100 && breaks.clock.away)
   video = true
   breaks.tick()
-  precondition(breaks.remaining == 99 && !breaks.away)
+  precondition(breaks.clock.remaining == 99 && !breaks.clock.away)
   video = false
   idle = 400
-  breaks.tick()
-  precondition(breaks.remaining == 1200 && breaks.stage == .work)
+  for _ in 1...10 { breaks.tick() }
+  precondition(day().away == 1 && breaks.clock.remaining == 1200 && breaks.stage == .work)
   idle = 0
-  breaks.remaining = 1
+  breaks.clock.remaining = 32
   breaks.tick()
-  precondition(!breaks.windows.isEmpty)
-  DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
-    click("pet1")
-    precondition(breaks.overlays.first!.speaker == 1 && breaks.stage == .invite)
+  precondition(breaks.warning == nil)
+  breaks.tick()
+  precondition((breaks.warning?.contentView as? HeadsUp)?.seconds == 30)
+  snapshot(breaks.warning!.contentView!, "warning")
+
+  var meeting = true
+  breaks.meetingDetected = { meeting }
+  idle = 500
+  for _ in 1...90 { breaks.tick() }
+  precondition(breaks.clock.held && breaks.clock.remaining == 0 && breaks.warning == nil)
+  precondition(day().away == 1 && breaks.windows.isEmpty)
+  meeting = false
+  for _ in 1...30 { breaks.tick() }
+  precondition(breaks.clock.warningSeconds == 30 && breaks.warning != nil)
+  idle = 0
+  for _ in 1...30 { breaks.tick() }
+  precondition(breaks.stage == .work && breaks.clock.warningSeconds == 0)
+  idle = 2
+  breaks.tick()
+  precondition(breaks.warning == nil && !breaks.windows.isEmpty)
+  // A call starting while the invitation is visible must put it back on hold.
+  meeting = true
+  breaks.tick()
+  precondition(breaks.windows.isEmpty && day().skipped == 0 && breaks.clock.held)
+  meeting = false
+  idle = 0
+  for _ in 1...89 { breaks.tick() }
+  precondition(breaks.stage == .work)
+  breaks.tick()
+  precondition(breaks.stage == .invite && breaks.warning == nil)
+  click("pet1")
+  precondition(breaks.overlays.first!.speaker == 1)
+  click("go")
+  precondition(breaks.stage == .walk && spy.log == ["schedule"])
+  breaks.end = Date().addingTimeInterval(3)
+  breaks.tick()
+  precondition((145...151).contains(breaks.remaining))
+  idle = 300
+  breaks.end = .distantPast
+  for _ in 1...15 { breaks.tick() }
+  precondition(breaks.stage == .returning && breaks.windows.isEmpty)
+  precondition(breaks.progress.trails == 1 && breaks.progress.gems == 5)
+  precondition(day().scheduled == 1 && day().away == 1 && spy.log == ["schedule", "finish"])
+  idle = 0
+  meeting = true
+  breaks.tick()
+  precondition(breaks.stage == .returning)
+  meeting = false
+  breaks.tick()
+  precondition(breaks.stage == .celebrate && spy.log == ["schedule", "finish"])
+  snapshot(breaks.windows.first!.contentView!, "celebrate")
+  breaks.end = .distantPast
+  breaks.tick()
+  precondition(breaks.stage == .work && breaks.windows.isEmpty && breaks.clock.remaining == 1200)
+  breaks.invite()
+  precondition(breaks.zone == 1)
+  click("exit")
+  precondition(breaks.stage == .invite && day().skipped == 0)
+  click("exit")
+  precondition(breaks.stage == .work && day().skipped == 1)
+  breaks.invite()
+  click("go")
+  click("exit")
+  precondition(breaks.progress.trails == 1 && day().early == 1 && breaks.clock.remaining == 1200)
+  precondition(spy.log == ["schedule", "finish", "schedule", "cancel"])
+  breaks.toggleNudge()
+  precondition(!breaks.nudging && spy.log.last == "cancel")
+
+  breaks.invite()
+  click("go")
+  breaks.end = .distantPast
+  breaks.tick()
+  precondition(day().manual == 1 && day().finished == 2)
+  click("shop")
+  func product(_ item: Goodie) -> TrailButton {
+    breaks.book.subviews.first { $0.identifier?.rawValue == item.rawValue } as! TrailButton
   }
-  DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-    click("go")
-    precondition(breaks.stage == .walk && spy.log == ["schedule"])
-  }
-  DispatchQueue.main.asyncAfter(deadline: .now() + 11) {
-    precondition(breaks.stage == .celebrate && breaks.count == 1)
-  }
-  DispatchQueue.main.asyncAfter(deadline: .now() + 14) {
-    precondition(breaks.stage == .work && breaks.windows.isEmpty && breaks.remaining > 1190)
-    precondition(spy.log == ["schedule", "finish"], "a finished walk sends and keeps its nudge")
+  precondition(!product(.crowns).isEnabled && product(.bows).isEnabled)
+  product(.bows).performClick(nil)
+  precondition(breaks.progress.accessory == .bows && breaks.progress.gems == 0)
+  product(.bows).performClick(nil)
+  precondition(breaks.progress.accessory == nil)
+  product(.bows).performClick(nil)
+  precondition(breaks.progress.accessory == .bows && breaks.progress.gems == 0)
+  snapshot(breaks.book, "shop")
+  breaks.journal()
+  precondition(breaks.book.page == .journal)
+  snapshot(breaks.book, "journal")
+  breaks.clock.remaining = 31
+  breaks.tick()
+  (breaks.warning!.contentView!.subviews.first as! TrailButton).performClick(nil)
+  precondition(breaks.stage == .walk && breaks.warning == nil && !breaks.manual)
+  click("exit")
+  precondition(day().early == 2 && day().finished == 2)
+  for i in 0..<6 {
+    breaks.progress.trails = i + 12
     breaks.invite()
-    precondition(breaks.zone == 1)
-    click("exit")
-    precondition(breaks.stage == .invite)
-    click("exit")
-    precondition(breaks.stage == .work)
-    breaks.invite()
-    click("go")
-    click("exit")
-    precondition(breaks.count == 1 && breaks.remaining == 1200)
-    precondition(
-      spy.log == ["schedule", "finish", "schedule", "cancel"], "early stop must cancel, not finish")
-    breaks.toggleNudge()
-    precondition(!breaks.nudging && spy.log.last == "cancel")
-    for i in 0..<6 {
-      breaks.count = i
-      breaks.invite()
-      precondition(breaks.zone == i)
-      let view = breaks.windows.first!.contentView!
-      if let bmp = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-        view.cacheDisplay(in: view.bounds, to: bmp)
-        try! bmp.representation(using: .png, properties: [:])!.write(
-          to: URL(fileURLWithPath: "scene-\(i).png"))
-      }
-      breaks.skip()
-    }
-    breaks.toggle()
-    breaks.tick()
-    precondition(breaks.paused && breaks.remaining == 1200)
-    print(
-      "PASS: idle pause, video counts, idle reset, prompt, timer, reward, automatic reset, unlock,"
-        + " dismissal, early stop, pause, watch nudge"
-    )
-    exit(0)
+    precondition(breaks.zone == i && breaks.actors.first!.accessory == .bows)
+    snapshot(breaks.windows.first!.contentView!, "scene-\(i)")
+    breaks.skip()
   }
+  breaks.toggle()
+  breaks.tick()
+  precondition(breaks.paused && breaks.stage == .work && breaks.clock.remaining == 1200)
+  breaks.toggle()
+  let timed = NSMenuItem()
+  timed.tag = 30
+  breaks.holdMeeting(timed)
+  precondition(breaks.clock.held && breaks.holdUntil!.timeIntervalSinceNow > 1795)
+  meeting = true
+  breaks.toggle()
+  precondition(breaks.holdUntil == nil && breaks.clock.held)
+  meeting = false
+  breaks.tick()
+  precondition(!breaks.clock.held)
+  breaks.holdMeeting(timed)
+  breaks.holdUntil = .distantPast
+  breaks.tick()
+  precondition(breaks.holdUntil == nil && !breaks.clock.held)
+  breaks.toggleMeetings()
+  meeting = true
+  breaks.clock.remaining = 31
+  breaks.tick()
+  precondition(!breaks.clock.held && breaks.warning != nil)
+  breaks.toggle()
+  precondition(breaks.warning == nil)
+  testProgress()
+  print(
+    "PASS: idle, playback, warning, typing cap, meeting holds, petting, return, Watch, skips, pause, shop, journal, all six scenes"
+  )
+  exit(0)
+}
+
+func testProgress() {
+  let name = "PawBreak.tests.\(UUID().uuidString)"
+  let defaults = UserDefaults(suiteName: name)!
+  defer { defaults.removePersistentDomain(forName: name) }
+  defaults.set(6, forKey: "trails")
+  var p = Progress.load(from: defaults)
+  precondition(p.gems == 30 && p.trails == 6)
+  p.choose(.bows)
+  p.choose(.aurora)
+  precondition(p.gems == 20 && !p.owns(.aurora))
+  p.choose(.fireflies)
+  precondition(p.gems == 5 && p.scenery == .fireflies && p.accessory == .bows)
+  let today = Date()
+  let dates = p.week(ending: today).map { $0.date }
+  p.record(\.manual, at: Calendar.current.date(byAdding: .day, value: -7, to: today)!)
+  for date in dates { p.record(\.scheduled, at: date) }
+  p.choose(.crowns)
+  p.save(to: defaults)
+  p = Progress.load(from: defaults)
+  precondition(p.trails == 14 && p.gems == 25 && p.accessory == .crowns && p.owns(.bows))
+  precondition(p.week(ending: today).allSatisfy { $0.day == WalkDay(scheduled: 1) })
+  precondition(p.week(ending: dates[0]).dropLast().allSatisfy { $0.day.finished == 0 })
+  p.clearJournal()
+  precondition(p.gems == 25 && p.trails == 14 && p.scenery == .fireflies)
+  precondition(p.week(ending: today).allSatisfy { $0.day == WalkDay() })
+  print("PASS: legacy balance, purchases, reload, rolling seven days and clearing history")
 }
