@@ -45,7 +45,7 @@ final class TrailBook: NSView {
     self.progress = progress
     page = newPage
     week = progress.week(ending: today)
-    subviews.forEach { $0.removeFromSuperview() }
+    for child in subviews { child.removeFromSuperview() }
     for (i, title) in ["Trail shop", "Walk journal"].enumerated() {
       let b = button(
         title, NSRect(x: 24 + 300 * i, y: 89, width: 292, height: 38), #selector(switchPage(_:)))

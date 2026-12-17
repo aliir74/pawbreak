@@ -28,9 +28,11 @@ This builds and signs the app locally, copies it to `~/Applications`, and opens 
 
 ## Meetings
 
-**Hold reminders during meetings** is on by default. PawBreak looks for microphone use or an active default camera. A recording or dictation can also trigger a hold. A muted meeting or screen share with both devices off can go undetected. Use **Meeting for 30 minutes** or **Meeting for 1 hour** in the menu for those cases. **End timed meeting** ends the manual hold.
+**Hold reminders during meetings** is on by default. PawBreak checks whether the default camera is active. On macOS 14.2 and later it also checks for microphone use by common call apps and browsers, including Zoom, Teams, Slack, FaceTime, Safari and Chrome. On older systems it checks the default microphone instead.
 
-Work time continues during a hold. The warning and any scheduled invitation disappear. If a walk came due, PawBreak waits a minute after all holds end, including a fresh 30-second countdown. **Take a walk now** still lets you start a walk yourself.
+A recording can trigger a hold. Audio-only calls in other apps and calls with both devices off can go undetected. Use **Meeting for 30 minutes** or **Meeting for 1 hour** in the menu for those cases. **End timed meeting** ends the manual hold.
+
+Work time continues during a hold. The warning and any scheduled invitation disappear. If a walk came due, PawBreak waits a minute of work time after all holds end, including a fresh 30-second countdown. **Take a walk now** still lets you start a walk yourself.
 
 ## Trail shop and walk journal
 

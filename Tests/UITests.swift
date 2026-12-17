@@ -59,6 +59,10 @@ func runUITests(_ breaks: Breaks) {
   precondition((breaks.warning?.contentView as? HeadsUp)?.seconds == 30)
   snapshot(breaks.warning!.contentView!, "warning")
 
+  precondition(isCallClient("com.google.Chrome.helper") && isCallClient("us.zoom.xos"))
+  precondition(isCallClient("com.microsoft.teams2") && isCallClient("com.apple.FaceTime"))
+  precondition(!isCallClient("com.apple.corespeechd") && !isCallClient("org.example.Dictation"))
+  precondition(!isCallClient("com.google.chromecast") && !isCallClient(""))
   var meeting = true
   breaks.meetingDetected = { meeting }
   idle = 500
@@ -66,9 +70,12 @@ func runUITests(_ breaks: Breaks) {
   precondition(breaks.clock.held && breaks.clock.remaining == 0 && breaks.warning == nil)
   precondition(day().away == 1 && breaks.windows.isEmpty)
   meeting = false
+  for _ in 1...65 { breaks.tick() }
+  precondition(breaks.clock.away && breaks.warning == nil && breaks.clock.remaining == 60)
+  precondition(breaks.stage == .work && day().away == 1)
+  idle = 0
   for _ in 1...30 { breaks.tick() }
   precondition(breaks.clock.warningSeconds == 30 && breaks.warning != nil)
-  idle = 0
   for _ in 1...30 { breaks.tick() }
   precondition(breaks.stage == .work && breaks.clock.warningSeconds == 0)
   idle = 2
@@ -207,10 +214,27 @@ func testProgress() {
   p.save(to: defaults)
   p = Progress.load(from: defaults)
   precondition(p.trails == 14 && p.gems == 25 && p.accessory == .crowns && p.owns(.bows))
+  let original = defaults.data(forKey: "progress.v1")!
+  var fields =
+    try! PropertyListSerialization.propertyList(from: original, format: nil) as! [String: Any]
+  fields["accessory"] = "futureHat"
+  defaults.set(
+    try! PropertyListSerialization.data(fromPropertyList: fields, format: .binary, options: 0),
+    forKey: "progress.v1")
+  let future = Progress.load(from: defaults)
+  precondition(future.accessory == nil && future.owns(.crowns) && future.gems == 25)
+  precondition(future.week(ending: today).last!.day.scheduled == 1)
+  let damaged = Data("unreadable".utf8)
+  defaults.set(damaged, forKey: "progress.v1")
+  let recovered = Progress.load(from: defaults)
+  recovered.save(to: defaults)
+  precondition(recovered.trails == 14 && defaults.data(forKey: "progress.recovery.v1") == damaged)
   precondition(p.week(ending: today).allSatisfy { $0.day == WalkDay(scheduled: 1) })
   precondition(p.week(ending: dates[0]).dropLast().allSatisfy { $0.day.finished == 0 })
   p.clearJournal()
   precondition(p.gems == 25 && p.trails == 14 && p.scenery == .fireflies)
   precondition(p.week(ending: today).allSatisfy { $0.day == WalkDay() })
-  print("PASS: legacy balance, purchases, reload, rolling seven days and clearing history")
+  print(
+    "PASS: legacy balance, purchases, reload, unknown items, save recovery, seven days and clearing history"
+  )
 }

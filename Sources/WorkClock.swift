@@ -1,6 +1,22 @@
 import AVFoundation
 import CoreAudio
 
+// Browser audio and calls can run in a helper process. Do not let background mic listeners
+// such as system dictation suppress every reminder.
+func isCallClient(_ bundleID: String) -> Bool {
+  let id = bundleID.lowercased()
+  let clients = [
+    "us.zoom", "com.microsoft.teams", "com.microsoft.teams2", "com.tinyspeck.slackmacgap",
+    "com.apple.facetime", "com.apple.avconferenced", "com.cisco.webex",
+    "com.cisco.webexmeetingsapp",
+    "com.hnc.discord", "net.whatsapp.whatsapp", "org.whispersystems.signal-desktop",
+    "ru.keepcoder.telegram", "org.telegram.desktop", "com.apple.safari", "com.apple.webkit",
+    "com.google.chrome", "org.chromium.chromium", "org.mozilla.firefox", "com.microsoft.edgemac",
+    "com.brave.browser", "company.thebrowser.browser", "app.zen-browser.zen",
+  ]
+  return clients.contains { id == $0 || id.hasPrefix($0 + ".") }
+}
+
 // Check device activity only. No capture session, device stream or recording is opened.
 func meetingActive() -> Bool {
   if AVCaptureDevice.default(for: .video)?.isInUseByAnotherApplication == true { return true }
@@ -21,8 +37,18 @@ func meetingActive() -> Bool {
         return processes.contains { process in
           var active: UInt32 = 0
           var length = UInt32(MemoryLayout.size(ofValue: active))
-          return AudioObjectGetPropertyData(process, &input, 0, nil, &length, &active) == noErr
-            && active != 0
+          guard AudioObjectGetPropertyData(process, &input, 0, nil, &length, &active) == noErr,
+            active != 0
+          else { return false }
+          var bundle = AudioObjectPropertyAddress(
+            mSelector: kAudioProcessPropertyBundleID, mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain)
+          var value: Unmanaged<CFString>?
+          length = UInt32(MemoryLayout.size(ofValue: value))
+          guard AudioObjectGetPropertyData(process, &bundle, 0, nil, &length, &value) == noErr,
+            let value
+          else { return false }
+          return isCallClient(value.takeRetainedValue() as String)
         }
       }
     }
@@ -62,7 +88,8 @@ struct WorkClock {
       remaining = max(60, remaining)
     }
     let idleSinceCall = min(idle, lastMeetingEnd.map { now.timeIntervalSince($0) } ?? idle)
-    away = idleSinceCall >= 60 && !video
+    // A quiet call isn't an idle break. After it ends, wait for input if the desk is empty.
+    away = idle >= 60 && !video
     if idle < 60 { creditedAbsence = false }
     if away {
       if idleSinceCall >= 300 && !creditedAbsence {

@@ -31,9 +31,18 @@ struct Progress: Codable {
   var trails = 0
   // Keep actual prices paid so catalog changes never reprice previous purchases.
   private var purchases: [String: Int] = [:]
-  private(set) var accessory: Goodie?
-  private(set) var scenery: Goodie?
+  // A newer release may have equipped an item this version doesn't know yet.
+  private var accessoryID: String?
+  private var sceneryID: String?
+  var accessory: Goodie? { accessoryID.flatMap(Goodie.init(rawValue:)) }
+  var scenery: Goodie? { sceneryID.flatMap(Goodie.init(rawValue:)) }
   private var days: [String: WalkDay] = [:]
+
+  private enum CodingKeys: String, CodingKey {
+    case trails, purchases, days
+    case accessoryID = "accessory"
+    case sceneryID = "scenery"
+  }
 
   var gems: Int { trails * 5 - purchases.values.reduce(0, +) }
   func owns(_ item: Goodie) -> Bool { purchases[item.rawValue] != nil }
@@ -44,8 +53,8 @@ struct Progress: Codable {
       guard gems >= item.price else { return }
       purchases[item.rawValue] = item.price
     }
-    let selection = equipped(item) ? nil : item
-    if item.scenery { scenery = selection } else { accessory = selection }
+    let selection = equipped(item) ? nil : item.rawValue
+    if item.scenery { sceneryID = selection } else { accessoryID = selection }
   }
 
   // A walk belongs to the local day on which it ended, even after a time zone change.
@@ -72,10 +81,14 @@ struct Progress: Codable {
   mutating func clearJournal() { days.removeAll() }
 
   static func load(from defaults: UserDefaults) -> Progress {
-    if let data = defaults.data(forKey: "progress.v1"),
-      let saved = try? PropertyListDecoder().decode(Progress.self, from: data)
-    {
-      return saved
+    if let data = defaults.data(forKey: "progress.v1") {
+      do {
+        return try PropertyListDecoder().decode(Progress.self, from: data)
+      } catch {
+        // Keep the unmodified data before startup pruning writes a fresh save.
+        defaults.set(data, forKey: "progress.recovery.v1")
+        NSLog("Retained unreadable PawBreak progress for recovery: %@", error.localizedDescription)
+      }
     }
     var progress = Progress()
     progress.trails = defaults.integer(forKey: "trails")
@@ -84,6 +97,7 @@ struct Progress: Codable {
   func save(to defaults: UserDefaults) {
     do {
       defaults.set(try PropertyListEncoder().encode(self), forKey: "progress.v1")
+      defaults.set(trails, forKey: "trails")
     } catch {
       NSLog("Could not save PawBreak progress: %@", error.localizedDescription)
     }

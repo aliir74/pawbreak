@@ -35,7 +35,9 @@ final class PushNudge: Nudger {
   func url(title: String, body: String) -> URL? {
     var allowed = CharacterSet.urlPathAllowed
     allowed.remove(charactersIn: "/?&=+#")
-    func enc(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: allowed) ?? "" }
+    func enc(_ s: String) -> String {
+      s.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+    }
     let filled = template.replacingOccurrences(of: "{title}", with: enc(title))
       .replacingOccurrences(of: "{body}", with: enc(body))
     guard let u = URL(string: filled), u.scheme == "https" || u.scheme == "http" else { return nil }
