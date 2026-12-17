@@ -302,8 +302,8 @@ class Breaks: NSObject {
     switch stage {
     case .work:
       let idle = idleSeconds()
-      switch clock.tick(at: Date(), idle: idle, video: idle >= 60 && watching(), meeting: meeting) {
-      case .invite: presentInvitation(manual: false)
+      switch clock.tick(at: Date(), idle: idle, video: watching(), meeting: meeting) {
+      case .invite: beginWalk(manual: false)
       case .naturalBreak: record(\.away)
       case .none: break
       }
@@ -372,7 +372,7 @@ class Breaks: NSObject {
   @objc func shop() { openBook(.shop) }
   @objc func journal() { openBook(.journal) }
   func openBook(_ page: BookPage) {
-    if stage == .celebrate { skip() }
+    if stage == .returning || stage == .celebrate { skip() }
     if bookWindow == nil {
       let window = NSWindow(
         contentRect: book.bounds, styleMask: [.titled, .closable, .miniaturizable],
@@ -456,14 +456,12 @@ class Breaks: NSObject {
     update()
   }
   @objc func invite() {
-    presentInvitation(manual: true)
+    beginWalk(manual: true)
   }
   @objc func walkNow() {
-    guard stage == .work else { return }
-    presentInvitation(manual: false)
-    start()
+    beginWalk(manual: false, immediately: true)
   }
-  func presentInvitation(manual: Bool) {
+  func beginWalk(manual: Bool, immediately: Bool = false) {
     guard stage == .work else { return }
     self.manual = manual
     holdUntil = nil
@@ -471,7 +469,7 @@ class Breaks: NSObject {
     zone = progress.trails % zones.count
     quest = zone
     stage = .invite
-    show()
+    if immediately { start() } else { show() }
   }
   @objc func start() {
     guard stage == .invite else { return }

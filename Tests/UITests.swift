@@ -40,6 +40,9 @@ func runUITests(_ breaks: Breaks) {
   }
   func day() -> WalkDay { breaks.progress.week(ending: Date()).last!.day }
 
+  idle = 400
+  for _ in 1...10 { breaks.tick() }
+  precondition(day().away == 1 && breaks.clock.remaining == 1200 && breaks.stage == .work)
   breaks.clock.remaining = 100
   idle = 90
   breaks.tick()
@@ -49,8 +52,8 @@ func runUITests(_ breaks: Breaks) {
   precondition(breaks.clock.remaining == 99 && !breaks.clock.away)
   video = false
   idle = 400
-  for _ in 1...10 { breaks.tick() }
-  precondition(day().away == 1 && breaks.clock.remaining == 1200 && breaks.stage == .work)
+  breaks.tick()
+  precondition(day().away == 1 && breaks.clock.remaining == 99 && breaks.clock.away)
   idle = 0
   breaks.clock.remaining = 32
   breaks.tick()
@@ -188,10 +191,58 @@ func runUITests(_ breaks: Breaks) {
   breaks.toggle()
   precondition(breaks.warning == nil)
   testProgress()
+  testAbsences()
+  testReturnActions()
   print(
     "PASS: idle, playback, warning, typing cap, meeting holds, petting, return, Watch, skips, pause, shop, journal, all six scenes"
   )
   exit(0)
+}
+
+func testAbsences() {
+  let start = Date()
+  var clock = WorkClock()
+  func tick(_ seconds: Double, video: Bool = false, meeting: Bool = false) -> WorkClock.Event {
+    clock.tick(
+      at: start.addingTimeInterval(seconds), idle: 600 + seconds, video: video, meeting: meeting)
+  }
+  precondition(tick(0, video: true) == .none)
+  precondition(tick(1) == .none && clock.remaining == 1199)
+  precondition(tick(299) == .none && tick(300) == .naturalBreak)
+  precondition(tick(301) == .none && tick(302, meeting: true) == .none)
+  precondition(tick(303) == .none && tick(602) == .none)
+  precondition(tick(603) == .naturalBreak && tick(604) == .none)
+}
+
+func testReturnActions() {
+  class TestBreaks: Breaks {
+    var shown: [Stage] = []
+    override func show() {
+      shown.append(stage)
+      super.show()
+    }
+  }
+  let b = TestBreaks()
+  b.setup()
+  var idle = 0.0
+  b.idleSeconds = { idle }
+  b.watching = { false }
+  for page in [BookPage.shop, .journal] {
+    b.shown = []
+    b.walkNow()
+    precondition(b.shown == [.walk])
+    idle = 300
+    b.end = .distantPast
+    b.tick()
+    precondition(b.stage == .returning)
+    let balance = b.progress.gems
+    idle = 0
+    b.openBook(page)
+    b.tick()
+    precondition(b.stage == .work && b.windows.isEmpty && b.book.page == page)
+    precondition(b.progress.gems == balance && b.shown == [.walk])
+  }
+  print("PASS: breaks after playback and calls, direct walk, shop and journal while returning")
 }
 
 func testProgress() {

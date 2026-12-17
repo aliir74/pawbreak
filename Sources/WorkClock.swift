@@ -64,7 +64,7 @@ struct WorkClock {
   private(set) var held = false
   private var grace = 0
   private var creditedAbsence = false
-  private var lastMeetingEnd: Date?
+  private var lastPassiveWork: Date?
 
   var warningSeconds: Int? { !away && !held && remaining <= Self.warning ? remaining : nil }
   enum Event { case none, invite, naturalBreak }
@@ -81,18 +81,22 @@ struct WorkClock {
       remaining = max(0, remaining - 1)
       return .none
     }
+    // Calls and playback count as work even with no input. Each ends the previous absence.
+    if held || video {
+      lastPassiveWork = now
+      creditedAbsence = false
+    }
     if held {
       held = false
-      lastMeetingEnd = now
       // Give an overdue walk one minute, including a fresh 30-second warning.
       remaining = max(60, remaining)
     }
-    let idleSinceCall = min(idle, lastMeetingEnd.map { now.timeIntervalSince($0) } ?? idle)
     // A quiet call isn't an idle break. After it ends, wait for input if the desk is empty.
     away = idle >= 60 && !video
     if idle < 60 { creditedAbsence = false }
     if away {
-      if idleSinceCall >= 300 && !creditedAbsence {
+      let idleTime = min(idle, lastPassiveWork.map { now.timeIntervalSince($0) } ?? idle)
+      if idleTime >= 300 && !creditedAbsence {
         creditedAbsence = true
         remaining = Self.interval
         grace = 0
