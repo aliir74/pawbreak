@@ -28,6 +28,11 @@ func runUITests(_ breaks: Breaks) {
       breaks.windows.first!.contentView!.subviews.first { $0.identifier?.rawValue == id } as! Action
     b.performClick(nil)
   }
+  func clickWarning(_ action: Selector) {
+    let button = breaks.warning!.contentView!.subviews.compactMap { $0 as? TrailButton }
+      .first { $0.action == action }!
+    button.performClick(nil)
+  }
   var idle = 0.0
   var video = false
   breaks.idleSeconds = { idle }
@@ -62,6 +67,13 @@ func runUITests(_ breaks: Breaks) {
   precondition((breaks.warning?.contentView as? HeadsUp)?.seconds == 30)
   snapshot(breaks.warning!.contentView!, "warning")
 
+  clickWarning(#selector(Breaks.snooze))
+  precondition(breaks.warning == nil && breaks.clock.remaining == 300)
+  for _ in 1...269 { breaks.tick() }
+  precondition(breaks.warning == nil)
+  breaks.tick()
+  precondition(breaks.clock.warningSeconds == 30 && breaks.warning != nil)
+
   precondition(isCallClient("com.google.Chrome.helper") && isCallClient("us.zoom.xos"))
   precondition(isCallClient("com.microsoft.teams2") && isCallClient("com.apple.FaceTime"))
   precondition(!isCallClient("com.apple.corespeechd") && !isCallClient("org.example.Dictation"))
@@ -94,6 +106,16 @@ func runUITests(_ breaks: Breaks) {
   precondition(breaks.stage == .work)
   breaks.tick()
   precondition(breaks.stage == .invite && breaks.warning == nil)
+  snapshot(breaks.windows.first!.contentView!, "invite")
+  click("snooze")
+  precondition(breaks.stage == .work && breaks.windows.isEmpty && breaks.clock.remaining == 300)
+  precondition(day().skipped == 0 && spy.log.isEmpty)
+  for _ in 1...300 { breaks.tick() }
+  precondition(breaks.stage == .work && breaks.clock.warningSeconds == 0)
+  idle = 2
+  breaks.tick()
+  precondition(breaks.stage == .invite && !breaks.manual)
+  idle = 0
   click("pet1")
   precondition(breaks.overlays.first!.speaker == 1)
   click("go")
@@ -154,7 +176,7 @@ func runUITests(_ breaks: Breaks) {
   snapshot(breaks.book, "journal")
   breaks.clock.remaining = 31
   breaks.tick()
-  (breaks.warning!.contentView!.subviews.first as! TrailButton).performClick(nil)
+  clickWarning(#selector(Breaks.walkNow))
   precondition(breaks.stage == .walk && breaks.warning == nil && !breaks.manual)
   click("exit")
   precondition(day().early == 2 && day().finished == 2)
@@ -194,7 +216,7 @@ func runUITests(_ breaks: Breaks) {
   testAbsences()
   testReturnActions()
   print(
-    "PASS: idle, playback, warning, typing cap, meeting holds, petting, return, Watch, skips, pause, shop, journal, all six scenes"
+    "PASS: idle, playback, warning, snooze, typing cap, meeting holds, petting, return, Watch, skips, pause, shop, journal, all six scenes"
   )
   exit(0)
 }

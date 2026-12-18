@@ -22,6 +22,7 @@ This builds and signs the app locally, copies it to `~/Applications`, and opens 
 ## On the trail
 
 - A small countdown appears 30 seconds before a walk. Click **Walk now** to start early. At zero, PawBreak waits for two seconds without input, up to 30 more seconds, so you can finish typing.
+- Click **Snooze 5 min** on the countdown or invitation to get five more minutes of work time. The countdown returns for the last 30 seconds. Snoozing does not count as a skip.
 - The invitation covers every display. Start the walk, or click **I can’t walk right now** and confirm. Ending a walk early cancels the nudge. Neither exit awards gems.
 - Finish five minutes to earn five gems and advance to the next of six trails. The Watch nudge goes out at the finish. If you’re still away, the celebration waits for input. Open **Trail shop** from the celebration, choose **Back to work**, or let it close after five seconds.
 - The work timer pauses after a minute without input, unless an app keeps the display awake during playback. Five minutes away resets the work timer. **Pause reminders** pauses indefinitely and **Resume reminders** starts a fresh interval.

@@ -58,6 +58,7 @@ func meetingActive() -> Bool {
 
 struct WorkClock {
   static let interval = 20 * 60
+  static let snoozeMinutes = 5
   static let warning = 30
   var remaining = interval
   private(set) var away = false
@@ -68,6 +69,11 @@ struct WorkClock {
 
   var warningSeconds: Int? { !away && !held && remaining <= Self.warning ? remaining : nil }
   enum Event { case none, invite, naturalBreak }
+
+  mutating func snooze() {
+    remaining = Self.snoozeMinutes * 60
+    grace = 0
+  }
 
   mutating func hold() {
     held = true

@@ -6,8 +6,8 @@ final class HeadsUp: NSView {
   var accessory: Goodie?
 
   override func draw(_ dirtyRect: NSRect) {
-    pill(0, 0, 388, 84, 22, 0x56528a)
-    pill(1, 1, 386, 82, 21, 0x201d44)
+    pill(0, 0, bounds.width, bounds.height, 22, 0x56528a)
+    pill(1, 1, bounds.width - 2, bounds.height - 2, 21, 0x201d44)
     cat(44, 67, 2.1, true, 1, false, false, accessory: accessory)
     label(seconds > 0 ? "Walk in \(seconds)s" : "Ready to walk?", 166, 30, 19, 0xfff3d7)
     label(
@@ -16,17 +16,22 @@ final class HeadsUp: NSView {
   }
 
   static func panel(for target: Breaks) -> NSPanel {
+    let frame = NSRect(x: 0, y: 0, width: 514, height: 84)
     let panel = NSPanel(
-      contentRect: NSRect(x: 0, y: 0, width: 388, height: 84),
+      contentRect: frame,
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     panel.backgroundColor = .clear
     panel.isOpaque = false
     panel.level = .floating
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
     panel.hidesOnDeactivate = false
-    let view = HeadsUp(frame: NSRect(x: 0, y: 0, width: 388, height: 84))
+    let view = HeadsUp(frame: frame)
     let button = TrailButton(title: "Walk now", target: target, action: #selector(Breaks.walkNow))
-    button.frame = NSRect(x: 268, y: 21, width: 104, height: 42)
+    let snooze = TrailButton(
+      title: Breaks.snoozeTitle, target: target, action: #selector(Breaks.snooze))
+    snooze.frame = NSRect(x: 266, y: 21, width: 120, height: 42)
+    view.addSubview(snooze)
+    button.frame = NSRect(x: 394, y: 21, width: 104, height: 42)
     button.gold = true
     view.addSubview(button)
     panel.contentView = view
