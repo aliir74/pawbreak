@@ -398,6 +398,16 @@ class Breaks: NSObject {
     actors = []
     overlays = []
   }
+  static let snoozeTitle = "Snooze \(WorkClock.snoozeMinutes) min"
+
+  @objc func snooze() {
+    guard stage == .invite || (stage == .work && warning != nil) else { return }
+    hide()
+    stage = .work
+    clock.snooze()
+    update()
+  }
+
   @objc func skip() {
     if stage == .walk {
       nudge.cancel()
@@ -572,7 +582,8 @@ class Breaks: NSObject {
           button(i == 0 ? "Pet Hermes" : "Pet Misha", 696, 156, 184, #selector(pet(_:)), "pet\(i)")
           root.subviews.last!.frame.origin.x += (i == 0 ? -82 : 82) * s
         }
-        button("I can’t walk right now", 473, 222, 36, #selector(confirmExit(_:)), "exit")
+        button(Self.snoozeTitle, 473, 154, 36, #selector(snooze), "snooze", offset: -117)
+        button("I can’t walk right now", 473, 222, 36, #selector(confirmExit(_:)), "exit", offset: 83)
       } else if stage == .walk {
         button("End break early", 476, 183, 38, #selector(skip), "exit")
       } else if stage == .celebrate {
