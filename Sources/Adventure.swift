@@ -9,7 +9,7 @@ let app = NSApplication.shared
 #endif
 let store = UserDefaults.standard
 let nickname = test ? "" : String((store.string(forKey: "Nickname") ?? "").prefix(9))
-enum Stage { case work, invite, walk, celebrate }
+enum Stage { case work, invite, walk, returning, celebrate }
 let quests = [
   (
     nickname.isEmpty ? "We need a human!" : "\(nickname), we need a human!",
@@ -41,7 +41,7 @@ class Overlay: NSView {
   override var isFlipped: Bool { true }
   var reply: String?
   var speaker = 0
-  var zone = 0, stage = Stage.invite, count = 0, quest = 0, left = 300
+  var zone = 0, stage = Stage.invite, balance = 0, quest = 0, left = 300
   override func draw(_ r: NSRect) {
     let s = min(bounds.height / 900, bounds.width / 950)
     let w = bounds.width / s
@@ -58,7 +58,7 @@ class Overlay: NSView {
     label(zones[zone], 168, 56, 20)
     pill(w - 173, 32, 138, 48, 24, 0x10152f, 0.65)
     gem(w - 140, 56, 3.5)
-    label(String(count * 5 + (stage == .walk ? (300 - left) / 60 : 0)), w - 86, 56, 23, 0xffe89d)
+    label(String(balance + (stage == .walk ? (300 - left) / 60 : 0)), w - 86, 56, 23, 0xffe89d)
     func heading(_ text: String, _ size: F) {
       label(text, x, 230, size, 0x251641, .heavy)
       label(text, x, 225, size, 0xfff8e5, .heavy)
@@ -94,7 +94,7 @@ class Overlay: NSView {
       label("You unlocked " + zones[(zone + 1) % zones.count] + " for your next walk.", x, 310, 25)
       for i in 0..<5 { gem(x + F(i - 2) * 59, 398, 6) }
       label("+5 gems", x, 466, 24, 0xffe699)
-    case .work: break
+    case .work, .returning: break
     }
   }
 }
@@ -113,7 +113,8 @@ class Action: NSButton {
 }
 /// Seconds since the last keyboard, mouse or trackpad event.
 func inputIdleSeconds() -> Double {
-  CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+  CGEventSource.secondsSinceLastEventType(
+    .combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
 }
 /// True while an app keeps the display awake, which browsers and players do during video playback.
 func videoPlaying() -> Bool {
@@ -134,24 +135,48 @@ class Breaks: NSObject {
     keyEquivalent: "")
   var nudge: Nudger = makeNudge()
   var nudging = !test && store.bool(forKey: "WatchNudge")
-  var count = test ? 0 : store.integer(forKey: "trails")
-  var stage = Stage.work, paused = false, remaining = 1200, zone = 0, quest = 0
+  var progress = test ? Progress() : Progress.load(from: store)
+  var clock = WorkClock()
+  var stage = Stage.work, paused = false, zone = 0, quest = 0
+  var remaining = 300
+  var manual = false
+  var holdUntil: Date?
+  var meetingMonitor: MeetingMonitor?
+  var protectMeetings = test || (store.object(forKey: "meetingProtection") as? Bool ?? true)
+  var meetingDetected: () -> Bool = { false }
+  let meetingItem = NSMenuItem(
+    title: "Hold reminders during meetings", action: #selector(toggleMeetings), keyEquivalent: "")
+  var warning: NSPanel?
+  var bookWindow: NSWindow?
+  lazy var book = TrailBook(
+    choose: { [weak self] item in self?.buyOrEquip(item) },
+    clear: { [weak self] in self?.clearJournal() })
   var windows = [NSPanel](), actors = [Actors](), overlays = [Overlay]()
   var end = Date(), animation: Timer?
   let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
   let duration: Double = test ? 6 : 300
   var started = ProcessInfo.processInfo.systemUptime
-  /// After this much time without input, the work timer stops counting.
-  let idleLimit: Double = 60
   var idleSeconds = inputIdleSeconds, watching = videoPlaying
-  var away = false
+
   func setup() {
-    item.button?.toolTip = "PawBreak"
+    if test { item.isVisible = false }
+    progress.prune(at: Date())
+    saveProgress()
+    configureMonitor()
     let m = NSMenu()
+    let halfHour = NSMenuItem(
+      title: "Meeting for 30 minutes", action: #selector(holdMeeting(_:)), keyEquivalent: "")
+    halfHour.tag = 30
+    let hour = NSMenuItem(
+      title: "Meeting for 1 hour", action: #selector(holdMeeting(_:)), keyEquivalent: "")
+    hour.tag = 60
     for entry in [
-      scoreItem, NSMenuItem.separator(),
+      scoreItem,
+      NSMenuItem(title: "Trail shop…", action: #selector(shop), keyEquivalent: ""),
+      NSMenuItem(title: "Walk journal…", action: #selector(journal), keyEquivalent: ""),
+      NSMenuItem.separator(),
       NSMenuItem(title: "Take a walk now", action: #selector(invite), keyEquivalent: ""), pauseItem,
-      nudgeItem,
+      halfHour, hour, meetingItem, NSMenuItem.separator(), nudgeItem, NSMenuItem.separator(),
       NSMenuItem(title: "Quit PawBreak", action: #selector(quit), keyEquivalent: ""),
     ] {
       entry.target = self
@@ -162,44 +187,140 @@ class Breaks: NSObject {
       systemSymbolName: "figure.walk", accessibilityDescription: "Walk break")
     if nudging && nudge.ready { nudge.cancel() }
     update()
-    Timer.scheduledTimer(withTimeInterval: test ? 0.1 : 1, repeats: true) { _ in self.tick() }
-    NotificationCenter.default.addObserver(
-      self, selector: #selector(refresh), name: NSApplication.didChangeScreenParametersNotification,
-      object: nil)
+    if !test {
+      Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.tick() }
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(refresh),
+        name: NSApplication.didChangeScreenParametersNotification,
+        object: nil)
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(newDay), name: .NSCalendarDayChanged, object: nil)
+    }
   }
-  @objc func refresh() { if stage != .work { show() } }
+
+  func configureMonitor() {
+    guard !test else { return }
+    meetingMonitor = protectMeetings ? MeetingMonitor() : nil
+    meetingDetected = { [weak self] in self?.meetingMonitor?.active ?? false }
+  }
+  @objc func holdMeeting(_ sender: NSMenuItem) {
+    guard stage == .work || stage == .invite else { return }
+    holdUntil = Date().addingTimeInterval(TimeInterval(sender.tag * 60))
+    paused = false
+    if stage == .invite {
+      hide()
+      stage = .work
+    }
+    clock.hold()
+    update()
+  }
+  @objc func toggleMeetings() {
+    protectMeetings.toggle()
+    if !test { store.set(protectMeetings, forKey: "meetingProtection") }
+    configureMonitor()
+    update()
+  }
+  @objc func refresh() {
+    switch stage {
+    case .work: updateWarning()
+    case .returning: break
+    default: show()
+    }
+  }
+
   func update() {
-    let symbol = stage == .invite ? " 🐾" : stage == .celebrate ? " +5" : " \((remaining+59)/60)m"
-    item.button?.title = paused ? " Ⅱ" : stage == .work && away ? " 💤" : symbol
-    pauseItem.title = paused ? "Resume reminders" : "Pause reminders"
+    let symbol: String
+    switch stage {
+    case .work:
+      if paused {
+        symbol = "Ⅱ"
+      } else if clock.held {
+        symbol = "🎙"
+      } else if clock.away {
+        symbol = "💤"
+      } else if let seconds = clock.warningSeconds {
+        symbol = seconds == 0 ? "🐾" : "\(seconds)s"
+      } else {
+        symbol = "\((clock.remaining+59)/60)m"
+      }
+    case .invite: symbol = "🐾"
+    case .walk: symbol = "\((remaining+59)/60)m"
+    case .celebrate, .returning: symbol = "+5"
+    }
+    item.button?.title = " " + symbol
+    let held = stage == .work && clock.held
+    item.button?.toolTip =
+      held ? "PawBreak is waiting for your mic or camera to turn off" : "PawBreak"
+    pauseItem.title =
+      holdUntil != nil ? "End timed meeting" : paused ? "Resume reminders" : "Pause reminders"
     nudgeItem.state = nudging ? .on : .off
-    scoreItem.title = "\(count*5) gems   ·   \(zones[count%zones.count])"
+    meetingItem.state = protectMeetings ? .on : .off
+    if let holdUntil {
+      scoreItem.title = "Meeting until " + holdUntil.formatted(date: .omitted, time: .shortened)
+      item.button?.toolTip = scoreItem.title
+    } else {
+      scoreItem.title =
+        held
+        ? "On hold · Mic or camera in use"
+        : "\(progress.gems) gems   ·   \(zones[progress.trails%zones.count])"
+    }
+    updateWarning()
   }
+
+  @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    switch item.action {
+    case #selector(holdMeeting(_:)): return stage == .work || stage == .invite
+    case #selector(invite): return stage == .work
+    default: return true
+    }
+  }
+
+  func updateWarning() {
+    guard !paused, stage == .work, let seconds = clock.warningSeconds,
+      let screen = NSScreen.main
+    else {
+      warning?.orderOut(nil)
+      warning = nil
+      return
+    }
+    let panel = warning ?? HeadsUp.panel(for: self)
+    warning = panel
+    let view = panel.contentView as! HeadsUp
+    view.accessory = progress.accessory
+    view.seconds = seconds
+    panel.setFrameOrigin(
+      NSPoint(
+        x: screen.visibleFrame.midX - panel.frame.width / 2,
+        y: screen.visibleFrame.maxY - panel.frame.height - 14))
+    if !test && !panel.isVisible { panel.orderFrontRegardless() }
+  }
+
   func tick() {
     if paused { return }
+    if let until = holdUntil, Date() >= until { holdUntil = nil }
+    let meeting = holdUntil != nil || (protectMeetings && meetingDetected())
     switch stage {
     case .work:
       let idle = idleSeconds()
-      if idle >= idleLimit && !watching() {
-        // Away from the Mac: stop counting. Five minutes away is a break already taken.
-        if idle >= 300 { remaining = 1200 }
-        away = true
-        update()
-        return
+      switch clock.tick(at: Date(), idle: idle, video: watching(), meeting: meeting) {
+      case .invite: beginWalk(manual: false)
+      case .naturalBreak: record(\.away)
+      case .none: break
       }
-      away = false
-      remaining -= 1
-      if remaining <= 0 { invite() }
-    case .invite: return
+    case .invite:
+      if meeting && !manual {
+        hide()
+        stage = .work
+        clock.hold()
+      }
     case .walk:
       remaining = max(0, min(300, Int(ceil(end.timeIntervalSinceNow * 300 / duration))))
       if remaining == 0 {
-        count += 1
-        if !test { store.set(count, forKey: "trails") }
+        record(manual ? \.manual : \.scheduled)
         if nudging { nudge.finish() }
-        stage = .celebrate
-        end = Date().addingTimeInterval(test ? 3.5 : 5)
-        show()
+        hide()
+        stage = .returning
+        if !meeting && idleSeconds() < 2 { celebrate() }
       } else {
         for o in overlays {
           o.left = remaining
@@ -207,9 +328,67 @@ class Breaks: NSObject {
         }
         if reduced { animate() }
       }
-    case .celebrate: if Date() >= end { skip() }
+    case .returning:
+      if !meeting && idleSeconds() < 2 { celebrate() }
+    case .celebrate: if meeting || Date() >= end { skip() }
     }
     update()
+  }
+
+  func celebrate() {
+    stage = .celebrate
+    end = Date().addingTimeInterval(test ? 3.5 : 5)
+    show()
+  }
+  @objc func newDay() {
+    progress.prune(at: Date())
+    saveProgress()
+  }
+  func record(_ event: WritableKeyPath<WalkDay, Int>) {
+    progress.record(event, at: Date())
+    saveProgress()
+  }
+  func saveProgress() {
+    if !test { progress.save(to: store) }
+    if bookWindow != nil { book.display(book.page, progress: progress, today: Date()) }
+  }
+  func buyOrEquip(_ item: Goodie) {
+    progress.choose(item)
+    saveProgress()
+    update()
+  }
+  func clearJournal() {
+    let alert = NSAlert()
+    alert.messageText = "Clear the last seven days?"
+    alert.informativeText = "Your gems, purchases and trail progress will stay."
+    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Clear journal")
+    if alert.runModal() == .alertSecondButtonReturn {
+      progress.clearJournal()
+      saveProgress()
+    }
+  }
+
+  @objc func shop() { openBook(.shop) }
+  @objc func journal() { openBook(.journal) }
+  func openBook(_ page: BookPage) {
+    if stage == .returning || stage == .celebrate { skip() }
+    if bookWindow == nil {
+      let window = NSWindow(
+        contentRect: book.bounds, styleMask: [.titled, .closable, .miniaturizable],
+        backing: .buffered, defer: false)
+      window.title = "PawBreak"
+      window.isReleasedWhenClosed = false
+      window.appearance = NSAppearance(named: .darkAqua)
+      window.contentView = book
+      window.center()
+      bookWindow = window
+    }
+    book.display(page, progress: progress, today: Date())
+    if !test {
+      app.activate(ignoringOtherApps: true)
+      bookWindow?.makeKeyAndOrderFront(nil)
+    }
   }
   func hide() {
     animation?.invalidate()
@@ -220,23 +399,37 @@ class Breaks: NSObject {
     overlays = []
   }
   @objc func skip() {
-    if stage == .walk { nudge.cancel() }
+    if stage == .walk {
+      nudge.cancel()
+      record(\.early)
+    } else if stage == .invite {
+      record(\.skipped)
+    }
     hide()
     stage = .work
-    remaining = 1200
+    clock = WorkClock()
     update()
   }
   @objc func confirmExit(_ sender: Action) {
     sender.title = "End this break now"
+    sender.setAccessibilityLabel(sender.title)
     sender.action = #selector(skip)
     sender.needsDisplay = true
   }
   @objc func toggle() {
+    if holdUntil != nil {
+      holdUntil = nil
+      tick()
+      return
+    }
     paused.toggle()
     skip()
   }
   @objc func quit() {
-    if stage == .walk { nudge.cancel() }
+    if stage == .walk {
+      nudge.cancel()
+      record(\.early)
+    }
     app.terminate(nil)
   }
   @objc func toggleNudge() {
@@ -263,12 +456,20 @@ class Breaks: NSObject {
     update()
   }
   @objc func invite() {
+    beginWalk(manual: true)
+  }
+  @objc func walkNow() {
+    beginWalk(manual: false, immediately: true)
+  }
+  func beginWalk(manual: Bool, immediately: Bool = false) {
     guard stage == .work else { return }
+    self.manual = manual
+    holdUntil = nil
     paused = false
-    zone = count % zones.count
+    zone = progress.trails % zones.count
     quest = zone
     stage = .invite
-    show()
+    if immediately { start() } else { show() }
   }
   @objc func start() {
     guard stage == .invite else { return }
@@ -334,13 +535,15 @@ class Breaks: NSObject {
       root.wantsLayer = true
       let bg = Backdrop(frame: frame)
       bg.zone = zone
+      bg.scenery = progress.scenery
       let o = Overlay(frame: frame)
       o.stage = stage
       o.zone = zone
-      o.count = count
+      o.balance = progress.gems
       o.quest = quest
       o.left = remaining
       let a = Actors(frame: frame)
+      a.accessory = progress.accessory
       a.walking = stage == .walk
       a.happy = stage == .celebrate
       for v in [bg as NSView, a, o] {
@@ -350,14 +553,16 @@ class Breaks: NSObject {
       actors.append(a)
       overlays.append(o)
       let s = min(frame.height / 900, frame.width / 950)
-      func button(_ name: String, _ y: F, _ width: F, _ height: F, _ action: Selector, _ id: String)
-      {
+      func button(
+        _ name: String, _ y: F, _ width: F, _ height: F, _ action: Selector, _ id: String,
+        offset: F = 0
+      ) {
         let b = Action(title: name, target: self, action: action)
         b.identifier = NSUserInterfaceItemIdentifier(id)
         b.isBordered = false
         b.setAccessibilityLabel(name)
         b.frame = NSRect(
-          x: frame.midX - width * s / 2, y: (900 - y - height / 2) * s, width: width * s,
+          x: frame.midX + (offset - width / 2) * s, y: (900 - y - height / 2) * s, width: width * s,
           height: height * s)
         root.addSubview(b)
       }
@@ -370,13 +575,16 @@ class Breaks: NSObject {
         button("I can’t walk right now", 473, 222, 36, #selector(confirmExit(_:)), "exit")
       } else if stage == .walk {
         button("End break early", 476, 183, 38, #selector(skip), "exit")
+      } else if stage == .celebrate {
+        button("Trail shop", 537, 155, 42, #selector(shop), "shop", offset: -91)
+        button("Back to work", 537, 172, 42, #selector(skip), "done", offset: 86)
       }
       windows.append(w)
-      w.orderFrontRegardless()
+      if !test { w.orderFrontRegardless() }
     }
     started = ProcessInfo.processInfo.systemUptime
     animate()
-    if !reduced {
+    if !reduced && !test {
       animation = Timer.scheduledTimer(withTimeInterval: 1 / 15.0, repeats: true) { [weak self] _ in
         self?.animate()
       }

@@ -21,10 +21,24 @@ This builds and signs the app locally, copies it to `~/Applications`, and opens 
 
 ## On the trail
 
-- The prompt covers all displays. Start a walk or click **I can’t walk right now** and confirm to dismiss it. You can end a walk early at any time.
-- The cats collect a gem each minute. Finish the timer to save all five gems and move to the next of six trails. After the celebration, the next 20-minute interval starts automatically.
-- Pause reminders from the menu bar before a presentation. Resuming starts a fresh interval.
-- The 20 minutes count only while you use your Mac. After a minute with no mouse or keyboard input the timer stops (the menu bar shows 💤), unless a video is playing. Five minutes away counts as a break, so the next interval starts fresh.
+- A small countdown appears 30 seconds before a walk. Click **Walk now** to start early. At zero, PawBreak waits for two seconds without input, up to 30 more seconds, so you can finish typing.
+- The invitation covers every display. Start the walk, or click **I can’t walk right now** and confirm. Ending a walk early cancels the nudge. Neither exit awards gems.
+- Finish five minutes to earn five gems and advance to the next of six trails. The Watch nudge goes out at the finish. If you’re still away, the celebration waits for input. Open **Trail shop** from the celebration, choose **Back to work**, or let it close after five seconds.
+- The work timer pauses after a minute without input, unless an app keeps the display awake during playback. Five minutes away resets the work timer. **Pause reminders** pauses indefinitely and **Resume reminders** starts a fresh interval.
+
+## Meetings
+
+**Hold reminders during meetings** is on by default. PawBreak checks whether the default camera is active. On macOS 14.2 and later it also checks for microphone use by common call apps and browsers, including Zoom, Teams, Slack, FaceTime, Safari and Chrome. On older systems it checks the default microphone instead.
+
+A recording can trigger a hold. Audio-only calls in other apps and calls with both devices off can go undetected. Use **Meeting for 30 minutes** or **Meeting for 1 hour** in the menu for those cases. **End timed meeting** ends the manual hold.
+
+Work time continues during a hold. The warning and any scheduled invitation disappear. If a walk came due, PawBreak waits a minute of work time after all holds end, including a fresh 30-second countdown. **Take a walk now** still lets you start a walk yourself.
+
+## Trail shop and walk journal
+
+Open either from the menu bar. Buy berry bows (10 gems), crowns (20), fireflies (15) or northern lights (30). Buying equips the item. Switch or remove owned items for free. Combine one accessory with one sky effect on all six trails. Existing walks keep their full value, and spending gems never changes your trail.
+
+The **Walk journal** shows the last seven local calendar days. Finished counts include manual walks. Skipped invitations, walks ended early and five-minute idle breaks have separate columns. Minutes come from completed timers. **Clear journal** leaves your gems, purchases and trails intact. Earlier versions saved a lifetime total, so dated history starts with this update.
 
 ## Apple Watch nudge
 
@@ -61,7 +75,7 @@ With a push URL set, PawBreak skips Reminders. It sends the push when the timer 
 
 ## Privacy
 
-PawBreak uses a timer and the system idle time. It makes no network calls unless you set a push URL, and it has no analytics, camera access, or step tracking. Your progress stays on this Mac. The optional Watch nudge writes one reminder at a time to Apple Reminders, which iCloud syncs to your devices. If you set a push URL, PawBreak calls only that URL, once at the end of each walk.
+PawBreak uses a timer and system idle time. Meeting detection checks whether devices are in use. It never captures audio, video, screen content or keystrokes. On macOS versions before 14.2 it checks the default microphone. Turn off **Hold reminders during meetings** to stop those checks. Your progress and daily counts stay on this Mac. There are no analytics or step tracking. The optional Watch nudge writes one reminder at a time to Apple Reminders, which iCloud syncs to your devices. If you set a push URL, PawBreak calls only that URL, once at the end of each walk.
 
 To personalize the greeting, quit PawBreak, replace Sam with your name, then reopen the app.
 
@@ -73,7 +87,7 @@ defaults write io.github.aliir74.PawBreak Nickname -string "Sam"
 
 `make build` creates `.build/PawBreak.app` from Swift and AppKit sources. The icon and scenes are drawn in code.
 
-`make test` runs a short full-screen demo on the built-in Mac display. It checks the buttons, accelerated timer, rewards, trail changes, early exit, and pause. Test screenshots go to `.build/tests`. The test uses separate in-memory progress.
+`make test` exercises AppKit views offscreen, with controlled input, meeting state and walk deadlines. It checks the six trails, alert timing, purchases, balance migration, journal rollover and exits. Screenshots go to `.build/tests`. Tests use isolated progress and simulated Watch alerts.
 
 ## Support This Project
 

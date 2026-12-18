@@ -73,7 +73,46 @@ struct Dice {
     return F((state >> 32) % UInt64(n))
   }
 }
+// Shop previews and live scenes share the same pixel art.
+func skyEffect(_ scenery: Goodie?, width w: F, height h: F) {
+  if scenery == .aurora {
+    for x in stride(from: F(0), to: w, by: max(2, (w / 290).rounded())) {
+      let u = x / w
+      let y = h * (0.21 + sin(u * 9) * 0.07 + sin(u * 19) * 0.035)
+      let strength = 0.5 + 0.45 * cos(u * 16) + 0.05 * sin(x)
+      let width = max(2, (w / 290).rounded())
+      for k in 0..<12 {
+        let pos = y - F(k) * h / 65
+        box(x, pos, width, ceil(h / 65), k < 4 ? 0x7cffcb : 0x92abff, strength * F(12 - k) / 23)
+      }
+    }
+  } else if scenery == .fireflies {
+    var rng = Dice(state: 34)
+    for _ in 0..<max(9, Int(w / 12)) {
+      let x = rng.next(Int(w))
+      let y = h * (0.39 + rng.next(42) / 100)
+      if w > 600 && abs(x - w / 2) < 330 { continue }
+      let r = w > 600 ? 1 + rng.next(3) : 1
+      pill(x - r * 5, y - r * 5, 10 * r, 10 * r, 5 * r, 0xeffd60, 0.14)
+      star(x, y, r, 0xfffc8c)
+    }
+  }
+}
+
+func headwear(_ item: Goodie?, x: F, y: F, p: F) {
+  if item == .crowns {
+    sprite(
+      ["....Y....", "Y..YLY..Y", "YY.YLY.YY", "YLYYYYYLY", "YYYYRYYYY", "OOOOOOOOO"],
+      x - 4.5 * p, y - 4 * p, p, ["Y": 0xffc232, "L": 0xfff4ab, "O": 0xaf4e34, "R": 0xe53571])
+  } else if item == .bows {
+    sprite(
+      ["RR.....RR", "RPR...RPR", "RPPYYYPPR", "RPRYYYRPR", "RR.....RR"],
+      x - 4.5 * p, y - p, p, ["R": 0xd83264, "P": 0xff8c9a, "Y": 0xffdf70])
+  }
+}
+
 class Backdrop: NSView {
+  var scenery: Goodie?
   override var isFlipped: Bool { true }
   var zone = 0
   override func draw(_ rect: NSRect) {
@@ -102,6 +141,7 @@ class Backdrop: NSView {
         box(x, y, size, size, 0xffffff, 0.34 + rng.next(6) / 10)
       }
     }
+    if scenery == .aurora { skyEffect(scenery, width: w, height: 900) }
     let mx = (zone % 2 == 0 ? 0.865 : 0.135) * w
     let my: F = w < 1150 ? 136 : 208
     for r: F in [128, 101, 82] {
@@ -164,9 +204,13 @@ class Backdrop: NSView {
         box(x, y - 2, 4, 4, 0xfff2dc)
       }
     }
+    if scenery == .fireflies { skyEffect(scenery, width: w, height: 900) }
   }
 }
-func cat(_ x: F, _ ground: F, _ p: F, _ gold: Bool, _ t: F, _ walking: Bool, _ happy: Bool) {
+func cat(
+  _ x: F, _ ground: F, _ p: F, _ gold: Bool, _ t: F, _ walking: Bool, _ happy: Bool,
+  accessory: Goodie? = nil
+) {
   let phase = t + (gold ? 1.8 : 0)
   let step = sin(phase * 8)
   let colors: [Character: Int] = [
@@ -219,14 +263,16 @@ func cat(_ x: F, _ ground: F, _ p: F, _ gold: Bool, _ t: F, _ walking: Bool, _ h
       "....#ssbbbbbbss#....",
       ".....##########.....",
     ], left, y, p, colors)
+  headwear(accessory, x: x, y: y, p: p)
   if !walking || happy {
-    let h = y - 6 * p + sin(phase * 3) * p
+    let h = y - (accessory == nil ? 6 : 10) * p + sin(phase * 3) * p
     sprite(
       [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."], x - 2 * p, h, p * 0.66,
       ["#": gold ? 0xffb9bd : 0xff6a86])
   }
 }
 class Actors: NSView {
+  var accessory: Goodie?
   override var isFlipped: Bool { true }
   var time: F = 0, progress: F = 0, petTime: F = -10
   var petIndex = -1
@@ -257,8 +303,12 @@ class Actors: NSView {
         }
       }
     }
-    cat(x - 82, 758, 6, false, time, walking, happy || (petIndex == 0 && time - petTime < 1.5))
-    cat(x + 82, 758, 5.5, true, time, walking, happy || (petIndex == 1 && time - petTime < 1.5))
+    cat(
+      x - 82, 758, 6, false, time, walking, happy || (petIndex == 0 && time - petTime < 1.5),
+      accessory: accessory)
+    cat(
+      x + 82, 758, 5.5, true, time, walking, happy || (petIndex == 1 && time - petTime < 1.5),
+      accessory: accessory)
     NSGraphicsContext.current?.shouldAntialias = true
     if !walking {
       label("Hermes", x - 82, 817, 18, 0xd9e7ff)
