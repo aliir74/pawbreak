@@ -72,18 +72,21 @@ func runUITests(_ breaks: Breaks) {
     card.bar.fill.animation(forKey: "drain") as? CABasicAnimation
   }
   let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-  card.seconds = 30
-  precondition(card.bar.fill.bounds.width == card.bar.bounds.width)
-  precondition(still || (drain()?.duration == 30 && drain()?.toValue as? Int == 0))
-  // A refresh within the same second leaves the motion alone. A real clock jump restarts it.
-  RunLoop.current.run(until: Date().addingTimeInterval(0.7))
-  card.seconds = 30
-  precondition(still || drain()?.duration == 30)
-  // The next tick arrives 0.3 seconds early, which is ordinary jitter.
+  let second = card.bar.bounds.width / 30
+  // Each tick drains one second and holds there, so a stalled clock stalls the bar too.
+  for seconds in [30, 29] {
+    card.seconds = seconds
+    precondition(abs(card.bar.fill.bounds.width - second * F(seconds)) < 0.01)
+    // Reduce Motion keeps the plain one-second steps.
+    precondition(still ? drain() == nil : drain()?.duration == 1)
+    precondition(still || abs((drain()?.toValue as! F) - second * F(seconds - 1)) < 0.01)
+    precondition(still || (drain()?.fillMode == .forwards && drain()?.isRemovedOnCompletion == false))
+  }
+  // A refresh within the same second leaves the motion alone.
+  let running = drain()
   card.seconds = 29
-  precondition(still || drain()?.duration == 30)
+  precondition(drain() === running)
   card.seconds = 9
-  precondition(still || drain()?.duration == 9)
   card.accessory = .crowns
   let hovered = card.subviews.compactMap { $0 as? CardButton }.first { $0.symbol == .skip }!
   hovered.hovering = true

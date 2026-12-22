@@ -77,8 +77,6 @@ final class CardButton: NSButton {
 final class DrainBar: NSView {
   let fill = CALayer()
   private var shown: Int?
-  private var emptyAt: CFTimeInterval = 0
-  private var full: F { bounds.width }
 
   override init(frame: NSRect) {
     super.init(frame: frame)
@@ -96,25 +94,23 @@ final class DrainBar: NSView {
     // The card also refreshes between ticks. Only a new second carries timing.
     guard seconds != shown else { return }
     shown = seconds
+    let step = bounds.width / F(WorkClock.warning)
+    let width = step * F(seconds)
+    let onScreen = fill.presentation()?.bounds.width ?? width
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    fill.bounds = NSRect(
-      x: 0, y: 0, width: full * F(seconds) / F(WorkClock.warning), height: bounds.height)
+    fill.bounds = NSRect(x: 0, y: 0, width: width, height: bounds.height)
     CATransaction.commit()
     guard seconds > 0, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
       fill.removeAnimation(forKey: "drain")
       return
     }
-    // One animation runs to zero. Restart it only if the clock really drifted, such as after sleep,
-    // so ordinary timer jitter never shows.
-    let due = CACurrentMediaTime() + Double(seconds)
-    if fill.animation(forKey: "drain") != nil && abs(due - emptyAt) < 0.5 { return }
-    emptyAt = due
+    // Drain only this second, then hold. An open menu stops the ticks, and the bar must stop too.
     let drain = CABasicAnimation(keyPath: "bounds.size.width")
-    drain.fromValue = fill.bounds.width
-    drain.toValue = 0
-    drain.duration = Double(seconds)
-    // Stay empty if the last tick is late.
+    // Start from what is on screen, so an early or late tick never shows as a jump.
+    drain.fromValue = abs(onScreen - width) < step ? onScreen : width
+    drain.toValue = width - step
+    drain.duration = 1
     drain.fillMode = .forwards
     drain.isRemovedOnCompletion = false
     fill.add(drain, forKey: "drain")
