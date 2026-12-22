@@ -29,7 +29,7 @@ func runUITests(_ breaks: Breaks) {
     b.performClick(nil)
   }
   func clickWarning(_ action: Selector) {
-    let button = breaks.warning!.contentView!.subviews.compactMap { $0 as? TrailButton }
+    let button = breaks.warning!.contentView!.subviews.compactMap { $0 as? NSButton }
       .first { $0.action == action }!
     button.performClick(nil)
   }
@@ -66,6 +66,15 @@ func runUITests(_ breaks: Breaks) {
   breaks.tick()
   precondition((breaks.warning?.contentView as? HeadsUp)?.seconds == 30)
   snapshot(breaks.warning!.contentView!, "warning")
+  let card = HeadsUp.panel(for: breaks).contentView as! HeadsUp
+  card.seconds = 9
+  card.accessory = .crowns
+  let hovered = card.subviews.compactMap { $0 as? CardButton }.first { $0.symbol == .skip }!
+  hovered.hovering = true
+  snapshot(card, "warning-hover")
+  card.seconds = 0
+  hovered.hovering = false
+  snapshot(card, "warning-ready")
 
   clickWarning(#selector(Breaks.snooze))
   precondition(breaks.warning == nil && breaks.clock.remaining == 300)
