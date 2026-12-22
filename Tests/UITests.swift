@@ -29,7 +29,7 @@ func runUITests(_ breaks: Breaks) {
     b.performClick(nil)
   }
   func clickWarning(_ action: Selector) {
-    let button = breaks.warning!.contentView!.subviews.compactMap { $0 as? TrailButton }
+    let button = breaks.warning!.contentView!.subviews.compactMap { $0 as? NSButton }
       .first { $0.action == action }!
     button.performClick(nil)
   }
@@ -66,6 +66,15 @@ func runUITests(_ breaks: Breaks) {
   breaks.tick()
   precondition((breaks.warning?.contentView as? HeadsUp)?.seconds == 30)
   snapshot(breaks.warning!.contentView!, "warning")
+  let card = HeadsUp.panel(for: breaks).contentView as! HeadsUp
+  card.seconds = 9
+  card.accessory = .crowns
+  let hovered = card.subviews.compactMap { $0 as? CardButton }.first { $0.symbol == .skip }!
+  hovered.hovering = true
+  snapshot(card, "warning-hover")
+  card.seconds = 0
+  hovered.hovering = false
+  snapshot(card, "warning-ready")
 
   clickWarning(#selector(Breaks.snooze))
   precondition(breaks.warning == nil && breaks.clock.remaining == 300)
@@ -142,10 +151,25 @@ func runUITests(_ breaks: Breaks) {
   precondition(breaks.stage == .work && breaks.windows.isEmpty && breaks.clock.remaining == 1200)
   breaks.invite()
   precondition(breaks.zone == 1)
-  click("exit")
-  precondition(breaks.stage == .invite && day().skipped == 0)
-  click("exit")
-  precondition(breaks.stage == .work && day().skipped == 1)
+  click("skip")
+  precondition(breaks.stage == .work && breaks.windows.isEmpty && day().skipped == 1)
+  breaks.skipTurn()
+  precondition(day().skipped == 1)
+  breaks.clock.remaining = 31
+  breaks.tick()
+  clickWarning(#selector(Breaks.skipTurn))
+  precondition(breaks.stage == .work && breaks.warning == nil && breaks.clock.remaining == 1200)
+  precondition(day().skipped == 2 && spy.log == ["schedule", "finish"])
+  breaks.clock.remaining = 31
+  breaks.tick()
+  precondition(breaks.warning != nil)
+  breaks.toggle()
+  breaks.toggle()
+  precondition(!breaks.paused && breaks.warning == nil && day().skipped == 2)
+  breaks.invite()
+  breaks.toggle()
+  breaks.toggle()
+  precondition(!breaks.paused && breaks.stage == .work && day().skipped == 2)
   breaks.invite()
   click("go")
   click("exit")
