@@ -3,6 +3,7 @@ import Cocoa
 final class TrailButton: NSButton {
   var gold = false
   var selected = false
+  var textSize: F = 14
   override func resetCursorRects() {
     if isEnabled { addCursorRect(bounds, cursor: .pointingHand) }
   }
@@ -10,7 +11,7 @@ final class TrailButton: NSButton {
     let color = gold ? 0xffd967 : selected ? 0x97ebd5 : 0x393864
     pill(0, 0, bounds.width, bounds.height, 10, color, isEnabled ? 1 : 0.48)
     let text = !isEnabled ? 0xaaaacd : gold || selected ? 0x1b1c42 : 0xeeeaff
-    label(title, bounds.midX, bounds.midY, 14, text)
+    label(title, bounds.midX, bounds.midY, textSize, text)
     if isHighlighted { pill(0, 0, bounds.width, bounds.height, 10, 0x100e26, 0.22) }
   }
 }
