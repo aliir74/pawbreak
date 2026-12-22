@@ -67,12 +67,32 @@ func runUITests(_ breaks: Breaks) {
   precondition((breaks.warning?.contentView as? HeadsUp)?.seconds == 30)
   snapshot(breaks.warning!.contentView!, "warning")
   let card = HeadsUp.panel(for: breaks).contentView as! HeadsUp
+  // The bar glides to empty instead of stepping with the label.
+  func drain() -> CABasicAnimation? {
+    card.bar.fill.animation(forKey: "drain") as? CABasicAnimation
+  }
+  let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+  let second = card.bar.bounds.width / 30
+  // Each tick drains one second and holds there, so a stalled clock stalls the bar too.
+  for seconds in [30, 29] {
+    card.seconds = seconds
+    precondition(abs(card.bar.fill.bounds.width - second * F(seconds)) < 0.01)
+    // Reduce Motion keeps the plain one-second steps.
+    precondition(still ? drain() == nil : drain()?.duration == 1)
+    precondition(still || abs((drain()?.toValue as! F) - second * F(seconds - 1)) < 0.01)
+    precondition(still || (drain()?.fillMode == .forwards && drain()?.isRemovedOnCompletion == false))
+  }
+  // A refresh within the same second leaves the motion alone.
+  let running = drain()
+  card.seconds = 29
+  precondition(drain() === running)
   card.seconds = 9
   card.accessory = .crowns
   let hovered = card.subviews.compactMap { $0 as? CardButton }.first { $0.symbol == .skip }!
   hovered.hovering = true
   snapshot(card, "warning-hover")
   card.seconds = 0
+  precondition(drain() == nil && card.bar.fill.bounds.width == 0)
   hovered.hovering = false
   snapshot(card, "warning-ready")
 
