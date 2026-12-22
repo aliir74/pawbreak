@@ -17,7 +17,7 @@ cd pawbreak
 make install
 ```
 
-This builds and signs the app locally, copies it to `~/Applications`, and opens it. Look for the walking figure in the menu bar. Choose **Take a walk now** for a first look. To start it automatically, add PawBreak to Login Items in System Settings.
+This builds and signs the app locally, copies it to your Applications folder, and opens it. An existing copy is updated in place. Look for the walking figure in the menu bar. Choose **Take a walk now** for a first look. To start it automatically, add PawBreak to Login Items in System Settings.
 
 ## On the trail
 

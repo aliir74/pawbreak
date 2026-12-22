@@ -2,6 +2,10 @@ SHELL := /bin/bash
 APP := .build/PawBreak.app
 CONTENTS := $(APP)/Contents
 SOURCES := $(wildcard Sources/*.swift)
+# Update the copy that is already installed, so an upgrade never leaves two.
+INSTALL_DIR ?= $(shell for d in /Applications "$$HOME/Applications"; do \
+	[ -d "$$d/PawBreak.app" ] && echo "$$d" && exit; done; \
+	[ -w /Applications ] && echo /Applications || echo "$$HOME/Applications")
 export MACOSX_DEPLOYMENT_TARGET := 13.0
 .PHONY: build install test
 
@@ -20,9 +24,9 @@ build: $(SOURCES) Resources/Info.plist .build/PawBreak.icns
 	iconutil -c icns .build/PawBreak.iconset -o $@
 
 install: build
-	mkdir -p "$$HOME/Applications"
-	ditto $(APP) "$$HOME/Applications/PawBreak.app"
-	open "$$HOME/Applications/PawBreak.app"
+	mkdir -p "$(INSTALL_DIR)"
+	ditto $(APP) "$(INSTALL_DIR)/PawBreak.app"
+	open "$(INSTALL_DIR)/PawBreak.app"
 
 test:
 	mkdir -p .build/tests
