@@ -412,16 +412,13 @@ class Breaks: NSObject {
 
   @objc func skipTurn() {
     guard canPostpone else { return }
-    // skip() counts an invitation itself, but also resets the clock for pauses, which are not skips.
-    if stage == .work { record(\.skipped) }
+    record(\.skipped)
     skip()
   }
   @objc func skip() {
     if stage == .walk {
       nudge.cancel()
       record(\.early)
-    } else if stage == .invite {
-      record(\.skipped)
     }
     hide()
     stage = .work
