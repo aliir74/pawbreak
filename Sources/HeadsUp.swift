@@ -16,7 +16,7 @@ final class HeadsUp: NSView {
   }
 
   static func panel(for target: Breaks) -> NSPanel {
-    let frame = NSRect(x: 0, y: 0, width: 514, height: 84)
+    let frame = NSRect(x: 0, y: 0, width: 642, height: 84)
     let panel = NSPanel(
       contentRect: frame,
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -31,7 +31,11 @@ final class HeadsUp: NSView {
       title: Breaks.snoozeTitle, target: target, action: #selector(Breaks.snooze))
     snooze.frame = NSRect(x: 266, y: 21, width: 120, height: 42)
     view.addSubview(snooze)
-    button.frame = NSRect(x: 394, y: 21, width: 104, height: 42)
+    let skip = TrailButton(
+      title: Breaks.skipTitle, target: target, action: #selector(Breaks.skipTurn))
+    skip.frame = NSRect(x: 394, y: 21, width: 120, height: 42)
+    view.addSubview(skip)
+    button.frame = NSRect(x: 522, y: 21, width: 104, height: 42)
     button.gold = true
     view.addSubview(button)
     panel.contentView = view

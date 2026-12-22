@@ -23,7 +23,8 @@ This builds and signs the app locally, copies it to `~/Applications`, and opens 
 
 - A small countdown appears 30 seconds before a walk. Click **Walk now** to start early. At zero, PawBreak waits for two seconds without input, up to 30 more seconds, so you can finish typing.
 - Click **Snooze 5 min** on the countdown or invitation to get five more minutes of work time. The countdown returns for the last 30 seconds. Snoozing does not count as a skip.
-- The invitation covers every display. Start the walk, or click **I can’t walk right now** and confirm. Ending a walk early cancels the nudge. Neither exit awards gems.
+- Click **Skip this turn** on the countdown or invitation to drop this walk. The next one comes after a full 20 minutes of work time. The journal counts it as skipped.
+- The invitation covers every display. Ending a walk early cancels the nudge. Neither skipping nor ending early awards gems.
 - Finish five minutes to earn five gems and advance to the next of six trails. The Watch nudge goes out at the finish. If you’re still away, the celebration waits for input. Open **Trail shop** from the celebration, choose **Back to work**, or let it close after five seconds.
 - The work timer pauses after a minute without input, unless an app keeps the display awake during playback. Five minutes away resets the work timer. **Pause reminders** pauses indefinitely and **Resume reminders** starts a fresh interval.
 
@@ -39,7 +40,7 @@ Work time continues during a hold. The warning and any scheduled invitation disa
 
 Open either from the menu bar. Buy berry bows (10 gems), crowns (20), fireflies (15) or northern lights (30). Buying equips the item. Switch or remove owned items for free. Combine one accessory with one sky effect on all six trails. Existing walks keep their full value, and spending gems never changes your trail.
 
-The **Walk journal** shows the last seven local calendar days. Finished counts include manual walks. Skipped invitations, walks ended early and five-minute idle breaks have separate columns. Minutes come from completed timers. **Clear journal** leaves your gems, purchases and trails intact. Earlier versions saved a lifetime total, so dated history starts with this update.
+The **Walk journal** shows the last seven local calendar days. Finished counts include manual walks. Skipped walks, walks ended early and five-minute idle breaks have separate columns. Minutes come from completed timers. **Clear journal** leaves your gems, purchases and trails intact. Earlier versions saved a lifetime total, so dated history starts with this update.
 
 ## Apple Watch nudge
 

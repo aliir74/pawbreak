@@ -399,15 +399,23 @@ class Breaks: NSObject {
     overlays = []
   }
   static let snoozeTitle = "Snooze \(WorkClock.snoozeMinutes) min"
+  static let skipTitle = "Skip this turn"
+  var canPostpone: Bool { stage == .invite || (stage == .work && warning != nil) }
 
   @objc func snooze() {
-    guard stage == .invite || (stage == .work && warning != nil) else { return }
+    guard canPostpone else { return }
     hide()
     stage = .work
     clock.snooze()
     update()
   }
 
+  @objc func skipTurn() {
+    guard canPostpone else { return }
+    // skip() counts an invitation itself, but also resets the clock for pauses, which are not skips.
+    if stage == .work { record(\.skipped) }
+    skip()
+  }
   @objc func skip() {
     if stage == .walk {
       nudge.cancel()
@@ -419,12 +427,6 @@ class Breaks: NSObject {
     stage = .work
     clock = WorkClock()
     update()
-  }
-  @objc func confirmExit(_ sender: Action) {
-    sender.title = "End this break now"
-    sender.setAccessibilityLabel(sender.title)
-    sender.action = #selector(skip)
-    sender.needsDisplay = true
   }
   @objc func toggle() {
     if holdUntil != nil {
@@ -582,8 +584,8 @@ class Breaks: NSObject {
           button(i == 0 ? "Pet Hermes" : "Pet Misha", 696, 156, 184, #selector(pet(_:)), "pet\(i)")
           root.subviews.last!.frame.origin.x += (i == 0 ? -82 : 82) * s
         }
-        button(Self.snoozeTitle, 473, 154, 36, #selector(snooze), "snooze", offset: -117)
-        button("I can’t walk right now", 473, 222, 36, #selector(confirmExit(_:)), "exit", offset: 83)
+        button(Self.snoozeTitle, 473, 154, 36, #selector(snooze), "snooze", offset: -83)
+        button(Self.skipTitle, 473, 154, 36, #selector(skipTurn), "skip", offset: 83)
       } else if stage == .walk {
         button("End break early", 476, 183, 38, #selector(skip), "exit")
       } else if stage == .celebrate {
