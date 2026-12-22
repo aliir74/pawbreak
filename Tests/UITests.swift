@@ -67,12 +67,29 @@ func runUITests(_ breaks: Breaks) {
   precondition((breaks.warning?.contentView as? HeadsUp)?.seconds == 30)
   snapshot(breaks.warning!.contentView!, "warning")
   let card = HeadsUp.panel(for: breaks).contentView as! HeadsUp
+  // The bar glides to empty instead of stepping with the label.
+  func drain() -> CABasicAnimation? {
+    card.bar.fill.animation(forKey: "drain") as? CABasicAnimation
+  }
+  let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+  card.seconds = 30
+  precondition(card.bar.fill.bounds.width == card.bar.bounds.width)
+  precondition(still || (drain()?.duration == 30 && drain()?.toValue as? Int == 0))
+  // A refresh within the same second leaves the motion alone. A real clock jump restarts it.
+  RunLoop.current.run(until: Date().addingTimeInterval(0.7))
+  card.seconds = 30
+  precondition(still || drain()?.duration == 30)
+  // The next tick arrives 0.3 seconds early, which is ordinary jitter.
+  card.seconds = 29
+  precondition(still || drain()?.duration == 30)
   card.seconds = 9
+  precondition(still || drain()?.duration == 9)
   card.accessory = .crowns
   let hovered = card.subviews.compactMap { $0 as? CardButton }.first { $0.symbol == .skip }!
   hovered.hovering = true
   snapshot(card, "warning-hover")
   card.seconds = 0
+  precondition(drain() == nil && card.bar.fill.bounds.width == 0)
   hovered.hovering = false
   snapshot(card, "warning-ready")
 

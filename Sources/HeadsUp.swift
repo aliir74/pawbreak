@@ -73,12 +73,73 @@ final class CardButton: NSButton {
   }
 }
 
+/// The gold time-left bar. The clock ticks once a second, so Core Animation fills in between.
+final class DrainBar: NSView {
+  let fill = CALayer()
+  private var shown: Int?
+  private var emptyAt: CFTimeInterval = 0
+  private var full: F { bounds.width }
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    let track = CALayer()
+    track.backgroundColor = ink(0x2d2a58).cgColor
+    layer = track
+    wantsLayer = true
+    fill.backgroundColor = ink(0xffd967).cgColor
+    fill.anchorPoint = .zero
+    track.addSublayer(fill)
+  }
+  required init?(coder: NSCoder) { fatalError() }
+
+  func show(_ seconds: Int) {
+    // The card also refreshes between ticks. Only a new second carries timing.
+    guard seconds != shown else { return }
+    shown = seconds
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    fill.bounds = NSRect(
+      x: 0, y: 0, width: full * F(seconds) / F(WorkClock.warning), height: bounds.height)
+    CATransaction.commit()
+    guard seconds > 0, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+      fill.removeAnimation(forKey: "drain")
+      return
+    }
+    // One animation runs to zero. Restart it only if the clock really drifted, such as after sleep,
+    // so ordinary timer jitter never shows.
+    let due = CACurrentMediaTime() + Double(seconds)
+    if fill.animation(forKey: "drain") != nil && abs(due - emptyAt) < 0.5 { return }
+    emptyAt = due
+    let drain = CABasicAnimation(keyPath: "bounds.size.width")
+    drain.fromValue = fill.bounds.width
+    drain.toValue = 0
+    drain.duration = Double(seconds)
+    // Stay empty if the last tick is late.
+    drain.fillMode = .forwards
+    drain.isRemovedOnCompletion = false
+    fill.add(drain, forKey: "drain")
+  }
+}
+
 final class HeadsUp: NSView {
   static let size = NSSize(width: 348, height: 98)
   static let footer: F = 62
   override var isFlipped: Bool { true }
-  var seconds = WorkClock.warning { didSet { needsDisplay = true } }
+  // Time left drains along the seam.
+  let bar = DrainBar(frame: NSRect(x: 1, y: footer - 2, width: size.width - 2, height: 2))
+  var seconds = WorkClock.warning {
+    didSet {
+      needsDisplay = true
+      bar.show(seconds)
+    }
+  }
   var accessory: Goodie?
+
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    addSubview(bar)
+  }
+  required init?(coder: NSCoder) { fatalError() }
 
   override func draw(_ dirtyRect: NSRect) {
     let w = bounds.width
@@ -92,9 +153,6 @@ final class HeadsUp: NSView {
       .draw(in: NSRect(x: 0, y: 0, width: w, height: Self.footer), angle: 90)
     box(0, Self.footer, w, h - Self.footer, 0x151332)
     box(w / 2 - 0.5, Self.footer + 9, 1, 17, 0x2f2c5b)
-    // Time left drains along the seam.
-    box(0, Self.footer - 2, w, 2, 0x2d2a58)
-    box(0, Self.footer - 2, w * F(seconds) / F(WorkClock.warning), 2, 0xffd967)
     NSGraphicsContext.restoreGraphicsState()
     cat(34, 52, 1.65, true, 1, false, false, accessory: accessory)
     if seconds > 0 {
