@@ -258,11 +258,45 @@ func runUITests(_ breaks: Breaks) {
   precondition(breaks.warning == nil)
   testProgress()
   testAbsences()
+  testBrowserMeeting()
   testReturnActions()
   print(
     "PASS: idle, playback, warning, snooze, typing cap, meeting holds, petting, return, Watch, skips, pause, shop, journal, all six scenes"
   )
   exit(0)
+}
+
+func testBrowserMeeting() {
+  precondition(isCallClient("com.ardia.browser") && isCallClient("com.ardia.browser.helper"))
+  precondition(!isCallClient("com.ardia.browserextension"))
+  let peer = "WebRTC has active PeerConnections"
+  let playback: [NSNumber: [[String: Any]]] = [
+    1: [["AssertName": "Playing audio", "AssertLevel": 255],
+        ["AssertName": "Video Wake Lock", "AssertLevel": 255]],
+    2: [["AssertName": peer, "AssertLevel": 0]],
+  ]
+  var assertions = playback
+  let b = Breaks()
+  b.setup()
+  b.idleSeconds = { 3 }
+  b.watching = { true }
+  b.meetingDetected = { hasActiveWebRTC(assertions) }
+  b.clock.remaining = 2
+  b.tick()
+  precondition(b.warning != nil && !b.clock.held)
+
+  // Join with both devices off just as the invitation comes due.
+  assertions[3] = [["AssertName": peer, "AssertLevel": 255]]
+  for _ in 1...90 {
+    b.tick()
+    precondition(b.clock.held && b.warning == nil && b.stage == .work && b.windows.isEmpty)
+  }
+  assertions = playback
+  for _ in 1...29 { b.tick() }
+  precondition(!b.clock.held && b.warning == nil && b.clock.remaining == 31)
+  b.tick()
+  precondition(b.warning != nil && b.clock.warningSeconds == 30)
+  print("PASS: Ardia helper, muted WebRTC call, playback and post-call countdown")
 }
 
 func testAbsences() {
