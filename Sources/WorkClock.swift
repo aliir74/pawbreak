@@ -1,5 +1,6 @@
 import AVFoundation
 import CoreAudio
+import IOKit.pwr_mgt
 
 // Browser audio and calls can run in a helper process. Do not let background mic listeners
 // such as system dictation suppress every reminder.
@@ -12,13 +13,33 @@ func isCallClient(_ bundleID: String) -> Bool {
     "com.hnc.discord", "net.whatsapp.whatsapp", "org.whispersystems.signal-desktop",
     "ru.keepcoder.telegram", "org.telegram.desktop", "com.apple.safari", "com.apple.webkit",
     "com.google.chrome", "org.chromium.chromium", "org.mozilla.firefox", "com.microsoft.edgemac",
-    "com.brave.browser", "company.thebrowser.browser", "app.zen-browser.zen",
+    "com.brave.browser", "company.thebrowser.browser", "app.zen-browser.zen", "com.ardia.browser",
   ]
   return clients.contains { id == $0 || id.hasPrefix($0 + ".") }
 }
 
-// Check device activity only. No capture session, device stream or recording is opened.
+// Chromium keeps this power assertion while connected, even with the mic and camera off.
+// Ordinary playback and display wake locks are not meeting signals.
+func hasActiveWebRTC(_ assertions: [NSNumber: [[String: Any]]]) -> Bool {
+  assertions.values.contains { entries in
+    entries.contains {
+      $0[kIOPMAssertionNameKey] as? String == "WebRTC has active PeerConnections"
+        && $0[kIOPMAssertionLevelKey] as? Int == kIOPMAssertionLevelOn
+    }
+  }
+}
+
 func meetingActive() -> Bool {
+  if callDeviceInUse() { return true }
+  var raw: Unmanaged<CFDictionary>?
+  guard IOPMCopyAssertionsByProcess(&raw) == kIOReturnSuccess,
+    let assertions = raw?.takeRetainedValue() as? [NSNumber: [[String: Any]]]
+  else { return false }
+  return hasActiveWebRTC(assertions)
+}
+
+// No capture session, device stream or recording is opened.
+private func callDeviceInUse() -> Bool {
   if AVCaptureDevice.default(for: .video)?.isInUseByAnotherApplication == true { return true }
   // Core Audio reports input activity separately from playback, including non-default mics.
   if #available(macOS 14.2, *) {

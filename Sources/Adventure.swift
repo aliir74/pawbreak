@@ -250,7 +250,7 @@ class Breaks: NSObject {
     item.button?.title = " " + symbol
     let held = stage == .work && clock.held
     item.button?.toolTip =
-      held ? "PawBreak is waiting for your mic or camera to turn off" : "PawBreak"
+      held ? "PawBreak will resume after your meeting" : "PawBreak"
     pauseItem.title =
       holdUntil != nil ? "End timed meeting" : paused ? "Resume reminders" : "Pause reminders"
     nudgeItem.state = nudging ? .on : .off
@@ -261,7 +261,7 @@ class Breaks: NSObject {
     } else {
       scoreItem.title =
         held
-        ? "On hold · Mic or camera in use"
+        ? "On hold · Meeting detected"
         : "\(progress.gems) gems   ·   \(zones[progress.trails%zones.count])"
     }
     updateWarning()
