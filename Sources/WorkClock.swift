@@ -91,6 +91,20 @@ struct WorkClock {
   var warningSeconds: Int? { !away && !held && remaining <= Self.warning ? remaining : nil }
   enum Event { case none, invite, naturalBreak }
 
+  mutating func restartInterval() {
+    // Keep the playback cutoff, but allow a new absence after the invitation.
+    creditedAbsence = false
+    remaining = Self.interval
+    grace = 0
+    held = false
+    away = false
+  }
+
+  mutating func notePassiveWork(at now: Date) {
+    lastPassiveWork = now
+    creditedAbsence = false
+  }
+
   mutating func snooze() {
     remaining = Self.snoozeMinutes * 60
     grace = 0
@@ -110,8 +124,7 @@ struct WorkClock {
     }
     // Calls and playback count as work even with no input. Each ends the previous absence.
     if held || video {
-      lastPassiveWork = now
-      creditedAbsence = false
+      notePassiveWork(at: now)
     }
     if held {
       held = false

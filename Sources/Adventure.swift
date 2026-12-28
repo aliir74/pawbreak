@@ -139,6 +139,7 @@ class Breaks: NSObject {
   var clock = WorkClock()
   var stage = Stage.work, paused = false, zone = 0, quest = 0
   var remaining = 300
+  static let invitationTimeout: TimeInterval = 3 * 60
   var manual = false
   var holdUntil: Date?
   var meetingMonitor: MeetingMonitor?
@@ -308,10 +309,14 @@ class Breaks: NSObject {
       case .none: break
       }
     case .invite:
+      if meeting || watching() { clock.notePassiveWork(at: Date()) }
       if meeting && !manual {
         hide()
         stage = .work
         clock.hold()
+      } else if Date() >= end {
+        skipTurn()
+        return
       }
     case .walk:
       remaining = max(0, min(300, Int(ceil(end.timeIntervalSinceNow * 300 / duration))))
@@ -422,7 +427,7 @@ class Breaks: NSObject {
     }
     hide()
     stage = .work
-    clock = WorkClock()
+    clock.restartInterval()
     update()
   }
   @objc func toggle() {
@@ -478,6 +483,7 @@ class Breaks: NSObject {
     zone = progress.trails % zones.count
     quest = zone
     stage = .invite
+    end = Date().addingTimeInterval(Self.invitationTimeout)
     if immediately { start() } else { show() }
   }
   @objc func start() {
@@ -491,6 +497,7 @@ class Breaks: NSObject {
   var taps = [0, 0]
   @objc func pet(_ sender: Action) {
     guard stage == .invite else { return }
+    end = Date().addingTimeInterval(Self.invitationTimeout)
     let i = sender.identifier?.rawValue == "pet0" ? 0 : 1
     let jokes = [
       [

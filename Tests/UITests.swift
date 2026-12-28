@@ -145,7 +145,10 @@ func runUITests(_ breaks: Breaks) {
   breaks.tick()
   precondition(breaks.stage == .invite && !breaks.manual)
   idle = 0
+  breaks.end = .distantPast
   click("pet1")
+  precondition((179...180).contains(breaks.end.timeIntervalSinceNow))
+  breaks.tick()
   precondition(breaks.overlays.first!.speaker == 1)
   click("go")
   precondition(breaks.stage == .walk && spy.log == ["schedule"])
@@ -249,6 +252,41 @@ func runUITests(_ breaks: Breaks) {
   breaks.holdUntil = .distantPast
   breaks.tick()
   precondition(breaks.holdUntil == nil && !breaks.clock.held)
+  breaks.clock = WorkClock()
+  breaks.clock.remaining = 1
+  idle = 2
+  breaks.tick()
+  precondition(breaks.stage == .invite && !breaks.manual)
+  precondition((179...180).contains(breaks.end.timeIntervalSinceNow))
+  let skipped = day().skipped
+  breaks.end.addTimeInterval(-179)
+  let awayBeforeTimeout = day().away
+  idle = 1380
+  video = true
+  breaks.tick()
+  precondition(breaks.stage == .invite && !breaks.windows.isEmpty)
+  video = false
+  breaks.end.addTimeInterval(-1)
+  breaks.tick()
+  precondition(breaks.stage == .work && breaks.windows.isEmpty)
+  precondition(day().skipped == skipped + 1 && breaks.clock.remaining == 1200)
+  breaks.tick()
+  precondition(day().skipped == skipped + 1 && breaks.clock.remaining == 1200)
+  precondition(day().away == awayBeforeTimeout, "Playback counted as an idle break")
+  // A manual invitation can open before the first work tick after returning.
+  breaks.clock = WorkClock()
+  idle = 301
+  breaks.tick()
+  let firstAbsence = day().away
+  idle = 0
+  breaks.invite()
+  idle = 180
+  breaks.end = .distantPast
+  breaks.tick()
+  idle = 301
+  breaks.tick()
+  precondition(day().away == firstAbsence + 1, "New absence after manual timeout")
+  idle = 0
   breaks.toggleMeetings()
   meeting = true
   breaks.clock.remaining = 31
@@ -261,7 +299,7 @@ func runUITests(_ breaks: Breaks) {
   testBrowserMeeting()
   testReturnActions()
   print(
-    "PASS: idle, playback, warning, snooze, typing cap, meeting holds, petting, return, Watch, skips, pause, shop, journal, all six scenes"
+    "PASS: idle, playback, warning, snooze, typing cap, meeting holds, petting, return, Watch, invitation timeout, skips, pause, shop, journal, all six scenes"
   )
   exit(0)
 }
