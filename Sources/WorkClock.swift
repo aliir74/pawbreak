@@ -92,7 +92,8 @@ struct WorkClock {
   enum Event { case none, invite, naturalBreak }
 
   mutating func restartInterval() {
-    // A new countdown can begin during the same absence.
+    // Keep the playback cutoff, but allow a new absence after the invitation.
+    creditedAbsence = false
     remaining = Self.interval
     grace = 0
     held = false

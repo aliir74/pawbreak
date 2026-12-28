@@ -252,6 +252,7 @@ func runUITests(_ breaks: Breaks) {
   breaks.holdUntil = .distantPast
   breaks.tick()
   precondition(breaks.holdUntil == nil && !breaks.clock.held)
+  breaks.clock = WorkClock()
   breaks.clock.remaining = 1
   idle = 2
   breaks.tick()
@@ -272,6 +273,19 @@ func runUITests(_ breaks: Breaks) {
   breaks.tick()
   precondition(day().skipped == skipped + 1 && breaks.clock.remaining == 1200)
   precondition(day().away == awayBeforeTimeout, "Playback counted as an idle break")
+  // A manual invitation can open before the first work tick after returning.
+  breaks.clock = WorkClock()
+  idle = 301
+  breaks.tick()
+  let firstAbsence = day().away
+  idle = 0
+  breaks.invite()
+  idle = 180
+  breaks.end = .distantPast
+  breaks.tick()
+  idle = 301
+  breaks.tick()
+  precondition(day().away == firstAbsence + 1, "New absence after manual timeout")
   idle = 0
   breaks.toggleMeetings()
   meeting = true
