@@ -309,6 +309,7 @@ class Breaks: NSObject {
       case .none: break
       }
     case .invite:
+      if meeting || watching() { clock.notePassiveWork(at: Date()) }
       if meeting && !manual {
         hide()
         stage = .work
@@ -426,7 +427,7 @@ class Breaks: NSObject {
     }
     hide()
     stage = .work
-    clock = WorkClock()
+    clock.restartInterval()
     update()
   }
   @objc func toggle() {

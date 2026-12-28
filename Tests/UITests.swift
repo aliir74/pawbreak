@@ -259,15 +259,19 @@ func runUITests(_ breaks: Breaks) {
   precondition((179...180).contains(breaks.end.timeIntervalSinceNow))
   let skipped = day().skipped
   breaks.end.addTimeInterval(-179)
-  idle = 181
+  let awayBeforeTimeout = day().away
+  idle = 1380
+  video = true
   breaks.tick()
   precondition(breaks.stage == .invite && !breaks.windows.isEmpty)
+  video = false
   breaks.end.addTimeInterval(-1)
   breaks.tick()
   precondition(breaks.stage == .work && breaks.windows.isEmpty)
   precondition(day().skipped == skipped + 1 && breaks.clock.remaining == 1200)
   breaks.tick()
   precondition(day().skipped == skipped + 1 && breaks.clock.remaining == 1200)
+  precondition(day().away == awayBeforeTimeout, "Playback counted as an idle break")
   idle = 0
   breaks.toggleMeetings()
   meeting = true
