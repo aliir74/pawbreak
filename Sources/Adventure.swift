@@ -156,15 +156,20 @@ class Breaks: NSObject {
   var end = Date(), animation: Timer?
   private(set) var invitationTimer: Timer?
 
+  private(set) var invitationActivity: NSObjectProtocol?
+
   // The work clock can stall in AppKit tracking mode. Give the invitation
   // its own deadline that also fires while the user is tracking a menu.
   private func armInvitation() {
     invitationTimer?.invalidate()
+    if invitationActivity == nil {
+      invitationActivity = ProcessInfo.processInfo.beginActivity(
+        options: .userInitiatedAllowingIdleSystemSleep, reason: "Dismiss the walk invitation on time")
+    }
     end = Date().addingTimeInterval(Self.invitationTimeout)
     let timer = Timer(fire: end, interval: 0, repeats: false) { [weak self] timer in
       guard let self, self.stage == .invite, self.invitationTimer === timer else { return }
-      self.checkInvitation(meeting: self.holdUntil != nil ||
-        (self.protectMeetings && self.meetingDetected()), expired: true)
+      self.checkInvitation(meeting: self.inMeeting(), expired: true)
     }
     invitationTimer = timer
     RunLoop.main.add(timer, forMode: .common)
@@ -323,10 +328,14 @@ class Breaks: NSObject {
     if !test && !panel.isVisible { panel.orderFrontRegardless() }
   }
 
+  private func inMeeting() -> Bool {
+    if let until = holdUntil, Date() >= until { holdUntil = nil }
+    return holdUntil != nil || (protectMeetings && meetingDetected())
+  }
+
   func tick() {
     if paused { return }
-    if let until = holdUntil, Date() >= until { holdUntil = nil }
-    let meeting = holdUntil != nil || (protectMeetings && meetingDetected())
+    let meeting = inMeeting()
     switch stage {
     case .work:
       let idle = idleSeconds()
@@ -419,6 +428,10 @@ class Breaks: NSObject {
     if !keepingInvitation {
       invitationTimer?.invalidate()
       invitationTimer = nil
+      if let invitationActivity {
+        ProcessInfo.processInfo.endActivity(invitationActivity)
+        self.invitationActivity = nil
+      }
     }
     animation?.invalidate()
     animation = nil

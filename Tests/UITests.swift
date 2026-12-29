@@ -297,11 +297,13 @@ func runUITests(_ breaks: Breaks) {
   // No work ticks. AppKit must dismiss the invitation even during tracking.
   breaks.toggle()
   breaks.invite()
+  let activity = breaks.invitationActivity!
   let original = breaks.invitationTimer!
   click("pet0")
   precondition(!original.isValid)
   let deadline = breaks.invitationTimer!
   breaks.refresh()
+  precondition(breaks.invitationActivity === activity)
   precondition(breaks.invitationTimer === deadline && deadline.isValid)
   breaks.clock = WorkClock()
   video = true
@@ -313,6 +315,7 @@ func runUITests(_ breaks: Breaks) {
     _ = RunLoop.main.run(mode: .eventTracking, before: limit)
   }
   precondition(breaks.stage == .work && breaks.windows.isEmpty)
+  precondition(breaks.invitationActivity == nil)
   precondition(breaks.invitationTimer == nil && day().skipped == previousSkips + 1)
   video = false
   idle = 400
@@ -324,6 +327,20 @@ func runUITests(_ breaks: Breaks) {
   click("go")
   precondition(!pending.isValid && breaks.stage == .walk)
   click("exit")
+  precondition(breaks.invitationActivity == nil)
+  breaks.toggleMeetings()
+  meeting = true
+  breaks.beginWalk(manual: false)
+  breaks.invitationTimer!.fire()
+  precondition(breaks.clock.held && breaks.stage == .work && day().skipped == previousSkips + 1)
+  precondition(breaks.invitationActivity == nil)
+  meeting = false
+  for dismiss in [breaks.snooze, breaks.skipTurn, breaks.toggle, { breaks.holdMeeting(timed) }] {
+    breaks.invite()
+    let timer = breaks.invitationTimer!
+    dismiss()
+    precondition(!timer.isValid && breaks.invitationActivity == nil && breaks.windows.isEmpty)
+  }
   testProgress()
   testAbsences()
   testBrowserMeeting()
