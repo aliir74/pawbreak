@@ -310,9 +310,11 @@ func runUITests(_ breaks: Breaks) {
   let previousAway = day().away
   let previousSkips = day().skipped
   deadline.fireDate = Date().addingTimeInterval(0.05)
-  let limit = Date().addingTimeInterval(1)
+  // A tracking pass can spend a second processing pending AppKit work.
+  // Give the timer another pass without waiting out the entire test budget.
+  let limit = Date().addingTimeInterval(5)
   while breaks.stage == .invite && Date() < limit {
-    _ = RunLoop.main.run(mode: .eventTracking, before: limit)
+    _ = RunLoop.main.run(mode: .eventTracking, before: Date().addingTimeInterval(0.05))
   }
   precondition(breaks.stage == .work && breaks.windows.isEmpty)
   precondition(breaks.invitationActivity == nil)
