@@ -171,6 +171,7 @@ class Breaks: NSObject {
   }
 
   private func checkInvitation(meeting: Bool, expired: Bool) {
+    if meeting || watching() { clock.notePassiveWork(at: Date()) }
     if meeting && !manual {
       hide()
       stage = .work
@@ -178,8 +179,6 @@ class Breaks: NSObject {
       update()
     } else if expired {
       skipTurn()
-    } else if meeting || watching() {
-      clock.notePassiveWork(at: Date())
     }
   }
   let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion

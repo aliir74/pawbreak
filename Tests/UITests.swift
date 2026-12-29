@@ -303,6 +303,9 @@ func runUITests(_ breaks: Breaks) {
   let deadline = breaks.invitationTimer!
   breaks.refresh()
   precondition(breaks.invitationTimer === deadline && deadline.isValid)
+  breaks.clock = WorkClock()
+  video = true
+  let previousAway = day().away
   let previousSkips = day().skipped
   deadline.fireDate = Date().addingTimeInterval(0.05)
   let limit = Date().addingTimeInterval(1)
@@ -311,6 +314,11 @@ func runUITests(_ breaks: Breaks) {
   }
   precondition(breaks.stage == .work && breaks.windows.isEmpty)
   precondition(breaks.invitationTimer == nil && day().skipped == previousSkips + 1)
+  video = false
+  idle = 400
+  breaks.tick()
+  precondition(day().away == previousAway, "Playback at expiry counted as absence")
+  idle = 0
   breaks.invite()
   let pending = breaks.invitationTimer!
   click("go")
