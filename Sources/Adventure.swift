@@ -154,6 +154,34 @@ class Breaks: NSObject {
     clear: { [weak self] in self?.clearJournal() })
   var windows = [NSPanel](), actors = [Actors](), overlays = [Overlay]()
   var end = Date(), animation: Timer?
+  private(set) var invitationTimer: Timer?
+
+  // The work clock can stall in AppKit tracking mode. Give the invitation
+  // its own deadline that also fires while the user is tracking a menu.
+  private func armInvitation() {
+    invitationTimer?.invalidate()
+    end = Date().addingTimeInterval(Self.invitationTimeout)
+    let timer = Timer(fire: end, interval: 0, repeats: false) { [weak self] timer in
+      guard let self, self.stage == .invite, self.invitationTimer === timer else { return }
+      self.checkInvitation(meeting: self.holdUntil != nil ||
+        (self.protectMeetings && self.meetingDetected()), expired: true)
+    }
+    invitationTimer = timer
+    RunLoop.main.add(timer, forMode: .common)
+  }
+
+  private func checkInvitation(meeting: Bool, expired: Bool) {
+    if meeting && !manual {
+      hide()
+      stage = .work
+      clock.hold()
+      update()
+    } else if expired {
+      skipTurn()
+    } else if meeting || watching() {
+      clock.notePassiveWork(at: Date())
+    }
+  }
   let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
   let duration: Double = test ? 6 : 300
   var started = ProcessInfo.processInfo.systemUptime
@@ -309,15 +337,8 @@ class Breaks: NSObject {
       case .none: break
       }
     case .invite:
-      if meeting || watching() { clock.notePassiveWork(at: Date()) }
-      if meeting && !manual {
-        hide()
-        stage = .work
-        clock.hold()
-      } else if Date() >= end {
-        skipTurn()
-        return
-      }
+      checkInvitation(meeting: meeting, expired: Date() >= end)
+      return
     case .walk:
       remaining = max(0, min(300, Int(ceil(end.timeIntervalSinceNow * 300 / duration))))
       if remaining == 0 {
@@ -395,7 +416,11 @@ class Breaks: NSObject {
       bookWindow?.makeKeyAndOrderFront(nil)
     }
   }
-  func hide() {
+  func hide(keepingInvitation: Bool = false) {
+    if !keepingInvitation {
+      invitationTimer?.invalidate()
+      invitationTimer = nil
+    }
     animation?.invalidate()
     animation = nil
     for w in windows { w.orderOut(nil) }
@@ -483,8 +508,12 @@ class Breaks: NSObject {
     zone = progress.trails % zones.count
     quest = zone
     stage = .invite
-    end = Date().addingTimeInterval(Self.invitationTimeout)
-    if immediately { start() } else { show() }
+    if immediately {
+      start()
+    } else {
+      armInvitation()
+      show()
+    }
   }
   @objc func start() {
     guard stage == .invite else { return }
@@ -497,7 +526,7 @@ class Breaks: NSObject {
   var taps = [0, 0]
   @objc func pet(_ sender: Action) {
     guard stage == .invite else { return }
-    end = Date().addingTimeInterval(Self.invitationTimeout)
+    armInvitation()
     let i = sender.identifier?.rawValue == "pet0" ? 0 : 1
     let jokes = [
       [
@@ -529,7 +558,7 @@ class Breaks: NSObject {
     }
   }
   func show() {
-    hide()
+    hide(keepingInvitation: stage == .invite)
     update()
     for screen in NSScreen.screens {
       if test

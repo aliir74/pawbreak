@@ -294,6 +294,28 @@ func runUITests(_ breaks: Breaks) {
   precondition(!breaks.clock.held && breaks.warning != nil)
   breaks.toggle()
   precondition(breaks.warning == nil)
+  // No work ticks. AppKit must dismiss the invitation even during tracking.
+  breaks.toggle()
+  breaks.invite()
+  let original = breaks.invitationTimer!
+  click("pet0")
+  precondition(!original.isValid)
+  let deadline = breaks.invitationTimer!
+  breaks.refresh()
+  precondition(breaks.invitationTimer === deadline && deadline.isValid)
+  let previousSkips = day().skipped
+  deadline.fireDate = Date().addingTimeInterval(0.05)
+  let limit = Date().addingTimeInterval(1)
+  while breaks.stage == .invite && Date() < limit {
+    _ = RunLoop.main.run(mode: .eventTracking, before: limit)
+  }
+  precondition(breaks.stage == .work && breaks.windows.isEmpty)
+  precondition(breaks.invitationTimer == nil && day().skipped == previousSkips + 1)
+  breaks.invite()
+  let pending = breaks.invitationTimer!
+  click("go")
+  precondition(!pending.isValid && breaks.stage == .walk)
+  click("exit")
   testProgress()
   testAbsences()
   testBrowserMeeting()
