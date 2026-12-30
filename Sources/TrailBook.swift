@@ -30,7 +30,7 @@ final class TrailBook: NSView {
     self.clear = clear
     super.init(frame: NSRect(x: 0, y: 0, width: 640, height: 534))
   }
-  required init?(coder: NSCoder) { fatalError() }
+  required init?(coder: NSCoder) { nil }
 
   @discardableResult
   private func button(_ title: String, _ rect: NSRect, _ selector: Selector) -> TrailButton {
@@ -156,7 +156,7 @@ final class TrailBook: NSView {
     for (i, text) in headers.enumerated() { label(text, columns[i], 199, 14, 0xc2c4e7) }
     let format = DateFormatter()
     format.setLocalizedDateFormatFromTemplate("EEEd")
-    let peak = max(1, week.map { $0.day.finished }.max() ?? 1)
+    let peak = week.reduce(1) { max($0, $1.day.finished) }
     for (i, row) in week.enumerated() {
       let d = row.day
       let y = F(232 + 35 * i)

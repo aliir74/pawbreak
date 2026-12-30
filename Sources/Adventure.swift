@@ -2,41 +2,38 @@ import Cocoa
 import IOKit.pwr_mgt
 
 let app = NSApplication.shared
-#if UITEST
-  let test = true
-#else
-  let test = false
-#endif
-let store = UserDefaults.standard
-let nickname = test ? "" : String((store.string(forKey: "Nickname") ?? "").prefix(9))
+var store = UserDefaults.standard
+var nickname: String { String((store.string(forKey: "Nickname") ?? "").prefix(9)) }
 enum Stage { case work, invite, walk, returning, celebrate }
-let quests = [
-  (
-    nickname.isEmpty ? "We need a human!" : "\(nickname), we need a human!",
-    "Take us on a lap of the office. Find something that purrs.",
-    "A printer counts. We’re generous."
-  ),
-  (
-    "The water bowl is empty!", "Take the scenic route to refill your water.",
-    "Misha insists on room service."
-  ),
-  (
-    "Operation Sunbeam", "Walk to a window and scout the best spot for a nap.",
-    "Hermes wants a corner office."
-  ),
-  (
-    "The hunt for boxes", "See how many boxes you can spot on a five-minute walk.",
-    "If we fit, we sit."
-  ),
-  (
-    "The floor is lava!", "Take a different route around the office today.",
-    "Fine. The floor is carpet."
-  ),
-  (
-    "One small step for cats…", "Stand up and take us on a five-minute orbit of the office.",
-    "Two cats. Eight paws. One human."
-  ),
-]
+var quests: [(title: String, plan: String, joke: String)] {
+  [
+    (
+      nickname.isEmpty ? "We need a human!" : "\(nickname), we need a human!",
+      "Take us on a lap of the office. Find something that purrs.",
+      "A printer counts. We’re generous."
+    ),
+    (
+      "The water bowl is empty!", "Take the scenic route to refill your water.",
+      "Misha insists on room service."
+    ),
+    (
+      "Operation Sunbeam", "Walk to a window and scout the best spot for a nap.",
+      "Hermes wants a corner office."
+    ),
+    (
+      "The hunt for boxes", "See how many boxes you can spot on a five-minute walk.",
+      "If we fit, we sit."
+    ),
+    (
+      "The floor is lava!", "Take a different route around the office today.",
+      "Fine. The floor is carpet."
+    ),
+    (
+      "One small step for cats…", "Stand up and take us on a five-minute orbit of the office.",
+      "Two cats. Eight paws. One human."
+    ),
+  ]
+}
 class Overlay: NSView {
   override var isFlipped: Bool { true }
   var reply: String?
@@ -68,12 +65,13 @@ class Overlay: NSView {
       label(
         "✦    TRAIL  " + String(format: "%02d", zone + 1) + "    ✦", x, 143, 19, 0xffdb75, .heavy)
       heading(
-        q.0,
+        q.title,
         min(
           62,
-          795 / max(1, (q.0 as NSString).size(withAttributes: [.font: font(62, .heavy)]).width) * 62
+          795 / max(1, (q.title as NSString).size(withAttributes: [.font: font(62, .heavy)]).width)
+            * 62
         ))
-      label(q.1, x, 303, 25, 0xffffff, .medium)
+      label(q.plan, x, 303, 25, 0xffffff, .medium)
       pill(x - 174, 367, 348, 68, 21, 0x663651)
       pill(x - 174, 360, 348, 68, 21, 0xffb938)
       pill(x - 174, 358, 348, 63, 21, 0xffdf70)
@@ -82,7 +80,7 @@ class Overlay: NSView {
       let tip = x + (speaker == 0 ? -88 : 78)
       box(tip, 576, 18, 9, 0xfff5db)
       box(tip, 584, 9, 7, 0xfff5db)
-      label(reply ?? q.2, x, 552, 19, 0x312442, .bold)
+      label(reply ?? q.joke, x, 552, 19, 0x312442, .bold)
     case .walk:
       label("HERMES  +  MISHA    /    ON THE TRAIL", x, 137, 18, 0xffe394, .heavy)
       label(String(format: "%02d:%02d", left / 60, left % 60), x, 230, 110, 0xfffbeb, .bold, true)
@@ -119,11 +117,13 @@ func inputIdleSeconds() -> Double {
 /// True while an app keeps the display awake, which browsers and players do during video playback.
 func videoPlaying() -> Bool {
   var status: Unmanaged<CFDictionary>?
-  guard IOPMCopyAssertionsStatus(&status) == kIOReturnSuccess,
-    let dict = status?.takeRetainedValue() as? [String: Any]
-  else { return false }
+  IOPMCopyAssertionsStatus(&status)
+  return displayHeldAwake(status?.takeRetainedValue() as? [String: Any])
+}
+func displayHeldAwake(_ assertions: [String: Any]?) -> Bool {
+  guard let assertions else { return false }
   return ["PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion"].contains {
-    (dict[$0] as? Int ?? 0) > 0
+    (assertions[$0] as? Int ?? 0) > 0
   }
 }
 class Breaks: NSObject {
@@ -134,17 +134,18 @@ class Breaks: NSObject {
     title: "Nudge my Apple Watch when a walk ends", action: #selector(toggleNudge),
     keyEquivalent: "")
   var nudge: Nudger = makeNudge()
-  var nudging = !test && store.bool(forKey: "WatchNudge")
-  var progress = test ? Progress() : Progress.load(from: store)
+  var nudging = store.bool(forKey: "WatchNudge")
+  var progress = Progress.load(from: store)
   var clock = WorkClock()
   var stage = Stage.work, paused = false, zone = 0, quest = 0
   var remaining = 300
   static let invitationTimeout: TimeInterval = 3 * 60
   var manual = false
   var holdUntil: Date?
-  var meetingMonitor: MeetingMonitor?
-  var protectMeetings = test || (store.object(forKey: "meetingProtection") as? Bool ?? true)
-  var meetingDetected: () -> Bool = { false }
+  private(set) var meetingMonitor: MeetingMonitor?
+  var makeMonitor = { MeetingMonitor() }
+  var protectMeetings = store.object(forKey: "meetingProtection") as? Bool ?? true
+  lazy var meetingDetected: () -> Bool = { [weak self] in self?.meetingMonitor?.active ?? false }
   let meetingItem = NSMenuItem(
     title: "Hold reminders during meetings", action: #selector(toggleMeetings), keyEquivalent: "")
   var warning: NSPanel?
@@ -154,6 +155,7 @@ class Breaks: NSObject {
     clear: { [weak self] in self?.clearJournal() })
   var windows = [NSPanel](), actors = [Actors](), overlays = [Overlay]()
   var end = Date(), animation: Timer?
+  private(set) var workTimer: Timer?
   private(set) var invitationTimer: Timer?
 
   private(set) var invitationActivity: NSObjectProtocol?
@@ -164,7 +166,8 @@ class Breaks: NSObject {
     invitationTimer?.invalidate()
     if invitationActivity == nil {
       invitationActivity = ProcessInfo.processInfo.beginActivity(
-        options: .userInitiatedAllowingIdleSystemSleep, reason: "Dismiss the walk invitation on time")
+        options: .userInitiatedAllowingIdleSystemSleep,
+        reason: "Dismiss the walk invitation on time")
     }
     end = Date().addingTimeInterval(Self.invitationTimeout)
     let timer = Timer(fire: end, interval: 0, repeats: false) { [weak self] timer in
@@ -186,13 +189,12 @@ class Breaks: NSObject {
       skipTurn()
     }
   }
-  let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-  let duration: Double = test ? 6 : 300
+  var reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+  let duration: Double = 300
   var started = ProcessInfo.processInfo.systemUptime
   var idleSeconds = inputIdleSeconds, watching = videoPlaying
 
   func setup() {
-    if test { item.isVisible = false }
     progress.prune(at: Date())
     saveProgress()
     configureMonitor()
@@ -220,21 +222,17 @@ class Breaks: NSObject {
       systemSymbolName: "figure.walk", accessibilityDescription: "Walk break")
     if nudging && nudge.ready { nudge.cancel() }
     update()
-    if !test {
-      Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.tick() }
-      NotificationCenter.default.addObserver(
-        self, selector: #selector(refresh),
-        name: NSApplication.didChangeScreenParametersNotification,
-        object: nil)
-      NotificationCenter.default.addObserver(
-        self, selector: #selector(newDay), name: .NSCalendarDayChanged, object: nil)
-    }
+    workTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in self.tick() }
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(refresh),
+      name: NSApplication.didChangeScreenParametersNotification,
+      object: nil)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(newDay), name: .NSCalendarDayChanged, object: nil)
   }
 
   func configureMonitor() {
-    guard !test else { return }
-    meetingMonitor = protectMeetings ? MeetingMonitor() : nil
-    meetingDetected = { [weak self] in self?.meetingMonitor?.active ?? false }
+    meetingMonitor = protectMeetings ? makeMonitor() : nil
   }
   @objc func holdMeeting(_ sender: NSMenuItem) {
     guard stage == .work || stage == .invite else { return }
@@ -249,7 +247,7 @@ class Breaks: NSObject {
   }
   @objc func toggleMeetings() {
     protectMeetings.toggle()
-    if !test { store.set(protectMeetings, forKey: "meetingProtection") }
+    store.set(protectMeetings, forKey: "meetingProtection")
     configureMonitor()
     update()
   }
@@ -325,7 +323,7 @@ class Breaks: NSObject {
       NSPoint(
         x: screen.visibleFrame.midX - panel.frame.width / 2,
         y: screen.visibleFrame.maxY - panel.frame.height - 14))
-    if !test && !panel.isVisible { panel.orderFrontRegardless() }
+    if !panel.isVisible { panel.orderFrontRegardless() }
   }
 
   private func inMeeting() -> Bool {
@@ -348,7 +346,7 @@ class Breaks: NSObject {
       checkInvitation(meeting: meeting, expired: Date() >= end)
       return
     case .walk:
-      remaining = max(0, min(300, Int(ceil(end.timeIntervalSinceNow * 300 / duration))))
+      remaining = max(0, min(300, Int(ceil(end.timeIntervalSinceNow))))
       if remaining == 0 {
         record(manual ? \.manual : \.scheduled)
         if nudging { nudge.finish() }
@@ -371,7 +369,7 @@ class Breaks: NSObject {
 
   func celebrate() {
     stage = .celebrate
-    end = Date().addingTimeInterval(test ? 3.5 : 5)
+    end = Date().addingTimeInterval(5)
     show()
   }
   @objc func newDay() {
@@ -383,7 +381,7 @@ class Breaks: NSObject {
     saveProgress()
   }
   func saveProgress() {
-    if !test { progress.save(to: store) }
+    progress.save(to: store)
     if bookWindow != nil { book.display(book.page, progress: progress, today: Date()) }
   }
   func buyOrEquip(_ item: Goodie) {
@@ -419,10 +417,8 @@ class Breaks: NSObject {
       bookWindow = window
     }
     book.display(page, progress: progress, today: Date())
-    if !test {
-      app.activate(ignoringOtherApps: true)
-      bookWindow?.makeKeyAndOrderFront(nil)
-    }
+    app.activate(ignoringOtherApps: true)
+    bookWindow?.makeKeyAndOrderFront(nil)
   }
   func hide(keepingInvitation: Bool = false) {
     if !keepingInvitation {
@@ -498,12 +494,12 @@ class Breaks: NSObject {
             "Allow PawBreak in System Settings › Privacy & Security › Reminders, then turn the nudge on again."
           alert.runModal()
         }
-        if !test { store.set(self.nudging, forKey: "WatchNudge") }
+        store.set(self.nudging, forKey: "WatchNudge")
         self.update()
       }
       return
     }
-    if !test { store.set(nudging, forKey: "WatchNudge") }
+    store.set(nudging, forKey: "WatchNudge")
     update()
   }
   @objc func invite() {
@@ -573,13 +569,6 @@ class Breaks: NSObject {
     hide(keepingInvitation: stage == .invite)
     update()
     for screen in NSScreen.screens {
-      if test
-        && CGDisplayIsBuiltin(
-          (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as! NSNumber)
-            .uint32Value) == 0
-      {
-        continue
-      }
       let w = NSPanel(
         contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
         backing: .buffered, defer: false)
@@ -638,11 +627,11 @@ class Breaks: NSObject {
         button("Back to work", 537, 172, 42, #selector(skip), "done", offset: 86)
       }
       windows.append(w)
-      if !test { w.orderFrontRegardless() }
+      w.orderFrontRegardless()
     }
     started = ProcessInfo.processInfo.systemUptime
     animate()
-    if !reduced && !test {
+    if !reduced {
       animation = Timer.scheduledTimer(withTimeInterval: 1 / 15.0, repeats: true) { [weak self] _ in
         self?.animate()
       }

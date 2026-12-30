@@ -76,6 +76,7 @@ final class CardButton: NSButton {
 /// The gold time-left bar. The clock ticks once a second, so Core Animation fills in between.
 final class DrainBar: NSView {
   let fill = CALayer()
+  var reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
   private var shown: Int?
 
   override init(frame: NSRect) {
@@ -88,20 +89,21 @@ final class DrainBar: NSView {
     fill.anchorPoint = .zero
     track.addSublayer(fill)
   }
-  required init?(coder: NSCoder) { fatalError() }
+  required init?(coder: NSCoder) { nil }
 
-  func show(_ seconds: Int) {
+  /// `presented` is the layer as it looks on screen now, mid-animation.
+  func show(_ seconds: Int, presented: CALayer?) {
     // The card also refreshes between ticks. Only a new second carries timing.
     guard seconds != shown else { return }
     shown = seconds
     let step = bounds.width / F(WorkClock.warning)
     let width = step * F(seconds)
-    let onScreen = fill.presentation()?.bounds.width ?? width
+    let onScreen = presented?.bounds.width ?? width
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     fill.bounds = NSRect(x: 0, y: 0, width: width, height: bounds.height)
     CATransaction.commit()
-    guard seconds > 0, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+    guard seconds > 0, !reduced else {
       fill.removeAnimation(forKey: "drain")
       return
     }
@@ -126,7 +128,7 @@ final class HeadsUp: NSView {
   var seconds = WorkClock.warning {
     didSet {
       needsDisplay = true
-      bar.show(seconds)
+      bar.show(seconds, presented: bar.fill.presentation())
     }
   }
   var accessory: Goodie?
@@ -135,7 +137,7 @@ final class HeadsUp: NSView {
     super.init(frame: frame)
     addSubview(bar)
   }
-  required init?(coder: NSCoder) { fatalError() }
+  required init?(coder: NSCoder) { nil }
 
   override func draw(_ dirtyRect: NSRect) {
     let w = bounds.width

@@ -94,6 +94,8 @@ defaults write io.github.aliir74.PawBreak Nickname -string "Sam"
 
 `make test` exercises AppKit views offscreen, with controlled input, meeting state and walk deadlines. It checks the six trails, alert timing, purchases, balance migration, journal rollover and exits. Screenshots go to `.build/tests`. Tests use isolated progress and simulated Watch alerts.
 
+`make check` runs everything CI does: formatting, warnings, the release build, the tests and full coverage. See [CHECKS.md](CHECKS.md).
+
 ## Support This Project
 
 - Star this repo
