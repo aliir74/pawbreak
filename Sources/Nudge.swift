@@ -15,6 +15,8 @@ protocol Nudger: AnyObject {
   func cancel()
 }
 
+func logNudge(_ message: String) { NSLog("PawBreak: %@", message) }
+
 func makeNudge() -> Nudger {
   if let url = store.string(forKey: "PushURL"), !url.isEmpty { return PushNudge(template: url) }
   return ReminderNudge()
@@ -28,19 +30,28 @@ func makeNudge() -> Nudger {
 final class PushNudge: Nudger {
   let template: String
   var awake: NSObjectProtocol?
-  init(template: String) { self.template = template }
+  private let session: URLSession
+  private let report: (String) -> Void
+  init(
+    template: String, session: URLSession = .shared, report: @escaping (String) -> Void = logNudge
+  ) {
+    self.template = template
+    self.session = session
+    self.report = report
+  }
   var ready: Bool { true }
   func enable(_ done: @escaping (Bool) -> Void) { done(url(title: "", body: "") != nil) }
 
   func url(title: String, body: String) -> URL? {
     var allowed = CharacterSet.urlPathAllowed
     allowed.remove(charactersIn: "/?&=+#")
-    func enc(_ s: String) -> String {
-      s.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
-    }
-    let filled = template.replacingOccurrences(of: "{title}", with: enc(title))
-      .replacingOccurrences(of: "{body}", with: enc(body))
-    guard let u = URL(string: filled), u.scheme == "https" || u.scheme == "http" else { return nil }
+    guard let title = title.addingPercentEncoding(withAllowedCharacters: allowed),
+      let body = body.addingPercentEncoding(withAllowedCharacters: allowed),
+      let u = URL(
+        string: template.replacingOccurrences(of: "{title}", with: title)
+          .replacingOccurrences(of: "{body}", with: body)),
+      u.scheme == "https" || u.scheme == "http"
+    else { return nil }
     return u
   }
 
@@ -56,10 +67,10 @@ final class PushNudge: Nudger {
     else { return }
     var req = URLRequest(url: u, timeoutInterval: 20)
     req.httpMethod = "GET"
-    URLSession.shared.dataTask(with: req) { _, response, error in
+    session.dataTask(with: req) { [report] _, response, error in
       let code = (response as? HTTPURLResponse)?.statusCode ?? 0
       if error != nil || !(200..<300).contains(code) {
-        NSLog("PawBreak: push failed (\(code)): \(String(describing: error))")
+        report("push failed (\(code)): \(String(describing: error))")
       }
     }.resume()
   }
@@ -71,17 +82,24 @@ final class PushNudge: Nudger {
 }
 
 final class ReminderNudge: Nudger {
-  let events = EKEventStore()
+  let events: EKEventStore
   let key = "NudgeReminderID"
+  private let fullAccess: Bool
+
+  /// `fullAccess` picks the macOS 14 permission request. Older systems only have the previous one.
+  init(events: EKEventStore = EKEventStore(), fullAccess: Bool = true) {
+    self.events = events
+    self.fullAccess = fullAccess
+  }
 
   var ready: Bool {
     // 3 is .fullAccess on macOS 14+ and .authorized on macOS 13.
-    EKEventStore.authorizationStatus(for: .reminder).rawValue == 3
+    type(of: events).authorizationStatus(for: .reminder).rawValue == 3
   }
 
   func enable(_ done: @escaping (Bool) -> Void) {
     let finish: (Bool, Error?) -> Void = { ok, _ in DispatchQueue.main.async { done(ok) } }
-    if #available(macOS 14, *) {
+    if #available(macOS 14, *), fullAccess {
       events.requestFullAccessToReminders(completion: finish)
     } else {
       events.requestAccess(to: .reminder, completion: finish)
@@ -115,7 +133,7 @@ final class ReminderNudge: Nudger {
       try events.save(r, commit: true)
       store.set(r.calendarItemIdentifier, forKey: key)
     } catch {
-      NSLog("PawBreak: could not save the walk reminder: \(error)")
+      logNudge("could not save the walk reminder: \(error)")
     }
   }
 
@@ -128,7 +146,7 @@ final class ReminderNudge: Nudger {
     store.removeObject(forKey: key)
     guard ready, let r = events.calendarItem(withIdentifier: id) as? EKReminder else { return }
     do { try events.remove(r, commit: true) } catch {
-      NSLog("PawBreak: could not remove the walk reminder: \(error)")
+      logNudge("could not remove the walk reminder: \(error)")
     }
   }
 }

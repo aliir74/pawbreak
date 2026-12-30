@@ -94,9 +94,10 @@ struct Progress: Codable {
     progress.trails = defaults.integer(forKey: "trails")
     return progress
   }
-  func save(to defaults: UserDefaults) {
+  func encoded() throws -> Data { try PropertyListEncoder().encode(self) }
+  func save(to defaults: UserDefaults, encode: (Progress) throws -> Data = { try $0.encoded() }) {
     do {
-      defaults.set(try PropertyListEncoder().encode(self), forKey: "progress.v1")
+      defaults.set(try encode(self), forKey: "progress.v1")
       defaults.set(trails, forKey: "trails")
     } catch {
       NSLog("Could not save PawBreak progress: %@", error.localizedDescription)

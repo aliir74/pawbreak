@@ -15,9 +15,11 @@ func pill(_ x: F, _ y: F, _ w: F, _ h: F, _ r: F, _ c: Int, _ a: F = 1) {
   NSBezierPath(roundedRect: NSRect(x: x, y: y, width: w, height: h), xRadius: r, yRadius: r).fill()
 }
 func font(_ size: F, _ weight: NSFont.Weight) -> NSFont {
-  let f = NSFont.systemFont(ofSize: size, weight: weight)
-  return NSFont(descriptor: f.fontDescriptor.withDesign(.rounded) ?? f.fontDescriptor, size: size)
-    ?? f
+  let base = NSFont.systemFont(ofSize: size, weight: weight)
+  return font(base.fontDescriptor.withDesign(.rounded), size, fallback: base)
+}
+func font(_ design: NSFontDescriptor?, _ size: F, fallback: NSFont) -> NSFont {
+  design.flatMap { NSFont(descriptor: $0, size: size) } ?? fallback
 }
 func label(
   _ str: String, _ x: F, _ y: F, _ size: F, _ color: Int = 0xffffff,

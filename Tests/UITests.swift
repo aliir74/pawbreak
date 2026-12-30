@@ -1,11 +1,13 @@
 import Cocoa
 
+@testable import PawBreak
+
 final class SpyNudge: Nudger {
   var log = [String]()
   var ready: Bool { true }
   func enable(_ done: @escaping (Bool) -> Void) { done(true) }
   func start(until date: Date) {
-    precondition(abs(date.timeIntervalSinceNow - 6) < 0.5)
+    precondition(abs(date.timeIntervalSinceNow - 300) < 0.5)
     log.append("schedule")
   }
   func finish() { log.append("finish") }
@@ -37,12 +39,6 @@ func runUITests(_ breaks: Breaks) {
   var video = false
   breaks.idleSeconds = { idle }
   breaks.watching = { video }
-  func snapshot(_ view: NSView, _ file: String) {
-    let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
-    view.cacheDisplay(in: view.bounds, to: rep)
-    try! rep.representation(using: .png, properties: [:])!.write(
-      to: URL(fileURLWithPath: file + ".png"))
-  }
   func day() -> WalkDay { breaks.progress.week(ending: Date()).last!.day }
 
   idle = 400
@@ -71,7 +67,7 @@ func runUITests(_ breaks: Breaks) {
   func drain() -> CABasicAnimation? {
     card.bar.fill.animation(forKey: "drain") as? CABasicAnimation
   }
-  let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+  let still = card.bar.reduced
   let second = card.bar.bounds.width / 30
   // Each tick drains one second and holds there, so a stalled clock stalls the bar too.
   for seconds in [30, 29] {
@@ -80,7 +76,8 @@ func runUITests(_ breaks: Breaks) {
     // Reduce Motion keeps the plain one-second steps.
     precondition(still ? drain() == nil : drain()?.duration == 1)
     precondition(still || abs((drain()?.toValue as! F) - second * F(seconds - 1)) < 0.01)
-    precondition(still || (drain()?.fillMode == .forwards && drain()?.isRemovedOnCompletion == false))
+    precondition(still || drain()?.fillMode == .forwards)
+    precondition(still || drain()?.isRemovedOnCompletion == false)
   }
   // A refresh within the same second leaves the motion alone.
   let running = drain()
@@ -152,7 +149,7 @@ func runUITests(_ breaks: Breaks) {
   precondition(breaks.overlays.first!.speaker == 1)
   click("go")
   precondition(breaks.stage == .walk && spy.log == ["schedule"])
-  breaks.end = Date().addingTimeInterval(3)
+  breaks.end = Date().addingTimeInterval(150)
   breaks.tick()
   precondition((145...151).contains(breaks.remaining))
   idle = 300
@@ -311,8 +308,8 @@ func runUITests(_ breaks: Breaks) {
   let previousSkips = day().skipped
   deadline.fireDate = Date().addingTimeInterval(0.05)
   // A tracking pass can spend a second processing pending AppKit work.
-  // Give the timer another pass without waiting out the entire test budget.
-  let limit = Date().addingTimeInterval(5)
+  // Keep giving the timer another pass. The limit only matters when it never fires.
+  let limit = Date().addingTimeInterval(60)
   while breaks.stage == .invite && Date() < limit {
     _ = RunLoop.main.run(mode: .eventTracking, before: Date().addingTimeInterval(0.05))
   }
@@ -343,14 +340,9 @@ func runUITests(_ breaks: Breaks) {
     dismiss()
     precondition(!timer.isValid && breaks.invitationActivity == nil && breaks.windows.isEmpty)
   }
-  testProgress()
-  testAbsences()
-  testBrowserMeeting()
-  testReturnActions()
   print(
     "PASS: idle, playback, warning, snooze, typing cap, meeting holds, petting, return, Watch, invitation timeout, skips, pause, shop, journal, all six scenes"
   )
-  exit(0)
 }
 
 func testBrowserMeeting() {
@@ -358,12 +350,16 @@ func testBrowserMeeting() {
   precondition(!isCallClient("com.ardia.browserextension"))
   let peer = "WebRTC has active PeerConnections"
   let playback: [NSNumber: [[String: Any]]] = [
-    1: [["AssertName": "Playing audio", "AssertLevel": 255],
-        ["AssertName": "Video Wake Lock", "AssertLevel": 255]],
+    1: [
+      ["AssertName": "Playing audio", "AssertLevel": 255],
+      ["AssertName": "Video Wake Lock", "AssertLevel": 255],
+    ],
     2: [["AssertName": peer, "AssertLevel": 0]],
   ]
   var assertions = playback
+  useFreshStore()
   let b = Breaks()
+  b.item.isVisible = false
   b.setup()
   b.idleSeconds = { 3 }
   b.watching = { true }
@@ -409,7 +405,9 @@ func testReturnActions() {
       super.show()
     }
   }
+  useFreshStore()
   let b = TestBreaks()
+  b.item.isVisible = false
   b.setup()
   var idle = 0.0
   b.idleSeconds = { idle }
