@@ -271,9 +271,15 @@ func testMeetingProbes() {
   _ = meetingActive()
   _ = MeetingMonitor()
 
-  precondition(!displayHeldAwake(nil) && !displayHeldAwake([:]))
-  precondition(displayHeldAwake(["NoDisplaySleepAssertion": 1]))
-  precondition(!displayHeldAwake(["PreventUserIdleDisplaySleep": 0]))
+  func playback(_ name: String, _ type: String, _ level: Int = 255) -> Bool {
+    hasVideoPlayback([1: [["AssertName": name, "AssertType": type, "AssertLevel": level]]])
+  }
+  let webKit = "com.apple.WebCore: HTMLMediaElement playback"
+  let display = "PreventUserIdleDisplaySleep"
+  precondition(!hasVideoPlayback(nil) && !hasVideoPlayback([:]))
+  precondition(playback(webKit, display) && playback("Video Wake Lock", "NoDisplaySleepAssertion"))
+  precondition(!playback(webKit, display, 0) && !playback(webKit, "PreventUserIdleSystemSleep"))
+  precondition(!playback("caffeinate", display) && !playback("Playing audio", display))
   _ = videoPlaying()
   precondition(inputIdleSeconds() >= 0)
   print("PASS: camera, microphone, WebRTC and playback detection")

@@ -50,7 +50,7 @@ func runUITests(_ breaks: Breaks) {
   precondition(breaks.clock.remaining == 100 && breaks.clock.away)
   video = true
   breaks.tick()
-  precondition(breaks.clock.remaining == 99 && !breaks.clock.away)
+  precondition(breaks.clock.remaining == 99 && breaks.clock.holdReason == .video)
   video = false
   idle = 400
   breaks.tick()
@@ -258,18 +258,16 @@ func runUITests(_ breaks: Breaks) {
   let skipped = day().skipped
   breaks.end.addTimeInterval(-179)
   let awayBeforeTimeout = day().away
-  idle = 1380
-  video = true
   breaks.tick()
   precondition(breaks.stage == .invite && !breaks.windows.isEmpty)
-  video = false
   breaks.end.addTimeInterval(-1)
   breaks.tick()
   precondition(breaks.stage == .work && breaks.windows.isEmpty)
   precondition(day().skipped == skipped + 1 && breaks.clock.remaining == 1200)
+  idle = 90
   breaks.tick()
   precondition(day().skipped == skipped + 1 && breaks.clock.remaining == 1200)
-  precondition(day().away == awayBeforeTimeout, "Playback counted as an idle break")
+  precondition(day().away == awayBeforeTimeout)
   // A manual invitation can open before the first work tick after returning.
   breaks.clock = WorkClock()
   idle = 301
@@ -349,50 +347,81 @@ func testBrowserMeeting() {
   precondition(isCallClient("com.ardia.browser") && isCallClient("com.ardia.browser.helper"))
   precondition(!isCallClient("com.ardia.browserextension"))
   let peer = "WebRTC has active PeerConnections"
-  let playback: [NSNumber: [[String: Any]]] = [
+  let audio: [NSNumber: [[String: Any]]] = [
     1: [
       ["AssertName": "Playing audio", "AssertLevel": 255],
-      ["AssertName": "Video Wake Lock", "AssertLevel": 255],
+      [
+        "AssertName": "Screen Wake Lock", "AssertType": "PreventUserIdleDisplaySleep",
+        "AssertLevel": 255,
+      ],
     ],
     2: [["AssertName": peer, "AssertLevel": 0]],
   ]
-  var assertions = playback
+  var assertions = audio
   useFreshStore()
   let b = Breaks()
   b.item.isVisible = false
   b.setup()
   b.idleSeconds = { 3 }
-  b.watching = { true }
+  b.watching = { hasVideoPlayback(assertions) }
   b.meetingDetected = { hasActiveWebRTC(assertions) }
   b.clock.remaining = 2
   b.tick()
   precondition(b.warning != nil && !b.clock.held)
 
-  // Join with both devices off just as the invitation comes due.
+  let video =
+    [
+      "AssertName": "com.apple.WebCore: HTMLMediaElement playback",
+      "AssertType": "PreventUserIdleDisplaySleep", "AssertLevel": 255,
+    ] as [String: Any]
+  assertions[4] = [video]
+  for _ in 1...90 {
+    b.tick()
+    precondition(b.clock.holdReason == .video && b.warning == nil && b.stage == .work)
+  }
+  precondition(b.scoreItem.title == "On hold · Video playing" && b.clock.remaining == 0)
+  // A muted call overlapping playback must not release the hold in either direction.
   assertions[3] = [["AssertName": peer, "AssertLevel": 255]]
   for _ in 1...90 {
     b.tick()
-    precondition(b.clock.held && b.warning == nil && b.stage == .work && b.windows.isEmpty)
+    precondition(b.clock.holdReason == .meeting && b.warning == nil && b.windows.isEmpty)
   }
-  assertions = playback
+  assertions[3] = nil
+  b.tick()
+  precondition(b.clock.holdReason == .video && b.clock.remaining == 0)
+  assertions = audio
   for _ in 1...29 { b.tick() }
   precondition(!b.clock.held && b.warning == nil && b.clock.remaining == 31)
   b.tick()
   precondition(b.warning != nil && b.clock.warningSeconds == 30)
-  print("PASS: Ardia helper, muted WebRTC call, playback and post-call countdown")
+  b.toggleMeetings()
+  for atDeadline in [false, true] {
+    b.clock.remaining = 1
+    b.tick()
+    precondition(b.stage == .invite && !b.windows.isEmpty)
+    let timer = b.invitationTimer!
+    assertions[4] = [video]
+    if atDeadline { timer.fire() } else { b.tick() }
+    precondition(b.stage == .work && b.windows.isEmpty && b.clock.holdReason == .video)
+    precondition(!timer.isValid && b.invitationActivity == nil)
+    precondition(b.progress.week(ending: Date()).last!.day.skipped == 0)
+    assertions = audio
+    b.tick()
+  }
+  print("PASS: Ardia video hold, overlapping call, invitation deadline and fresh warning")
 }
 
 func testAbsences() {
   let start = Date()
   var clock = WorkClock()
-  func tick(_ seconds: Double, video: Bool = false, meeting: Bool = false) -> WorkClock.Event {
+  func tick(_ seconds: Double, hold: WorkClock.Hold? = nil) -> WorkClock.Event {
     clock.tick(
-      at: start.addingTimeInterval(seconds), idle: 600 + seconds, video: video, meeting: meeting)
+      at: start.addingTimeInterval(seconds), idle: 600 + seconds, hold: hold)
   }
-  precondition(tick(0, video: true) == .none)
+  precondition(tick(0, hold: .video) == .none)
   precondition(tick(1) == .none && clock.remaining == 1199)
-  precondition(tick(299) == .none && tick(300) == .naturalBreak)
-  precondition(tick(301) == .none && tick(302, meeting: true) == .none)
+  precondition(tick(300) == .none && tick(301) == .naturalBreak)
+  precondition(tick(302, hold: .meeting) == .none)
   precondition(tick(303) == .none && tick(602) == .none)
   precondition(tick(603) == .naturalBreak && tick(604) == .none)
 }
