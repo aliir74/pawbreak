@@ -1,5 +1,4 @@
 import Cocoa
-import IOKit.pwr_mgt
 
 let app = NSApplication.shared
 var store = UserDefaults.standard
@@ -114,18 +113,6 @@ func inputIdleSeconds() -> Double {
   CGEventSource.secondsSinceLastEventType(
     .combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
 }
-/// True while an app keeps the display awake, which browsers and players do during video playback.
-func videoPlaying() -> Bool {
-  var status: Unmanaged<CFDictionary>?
-  IOPMCopyAssertionsStatus(&status)
-  return displayHeldAwake(status?.takeRetainedValue() as? [String: Any])
-}
-func displayHeldAwake(_ assertions: [String: Any]?) -> Bool {
-  guard let assertions else { return false }
-  return ["PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion"].contains {
-    (assertions[$0] as? Int ?? 0) > 0
-  }
-}
 class Breaks: NSObject {
   let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   let pauseItem = NSMenuItem(title: "Pause reminders", action: #selector(toggle), keyEquivalent: "")
@@ -172,18 +159,18 @@ class Breaks: NSObject {
     end = Date().addingTimeInterval(Self.invitationTimeout)
     let timer = Timer(fire: end, interval: 0, repeats: false) { [weak self] timer in
       guard let self, self.stage == .invite, self.invitationTimer === timer else { return }
-      self.checkInvitation(meeting: self.inMeeting(), expired: true)
+      self.checkInvitation(hold: self.currentHold(), expired: true)
     }
     invitationTimer = timer
     RunLoop.main.add(timer, forMode: .common)
   }
 
-  private func checkInvitation(meeting: Bool, expired: Bool) {
-    if meeting || watching() { clock.notePassiveWork(at: Date()) }
-    if meeting && !manual {
+  private func checkInvitation(hold: WorkClock.Hold?, expired: Bool) {
+    if hold != nil { clock.notePassiveWork(at: Date()) }
+    if let hold, !manual {
       hide()
       stage = .work
-      clock.hold()
+      clock.hold(hold)
       update()
     } else if expired {
       skipTurn()
@@ -242,7 +229,7 @@ class Breaks: NSObject {
       hide()
       stage = .work
     }
-    clock.hold()
+    clock.hold(.meeting)
     update()
   }
   @objc func toggleMeetings() {
@@ -266,7 +253,7 @@ class Breaks: NSObject {
       if paused {
         symbol = "Ⅱ"
       } else if clock.held {
-        symbol = "🎙"
+        symbol = clock.holdReason == .video ? "▶" : "🎙"
       } else if clock.away {
         symbol = "💤"
       } else if let seconds = clock.warningSeconds {
@@ -279,9 +266,7 @@ class Breaks: NSObject {
     case .celebrate, .returning: symbol = "+5"
     }
     item.button?.title = " " + symbol
-    let held = stage == .work && clock.held
-    item.button?.toolTip =
-      held ? "PawBreak will resume after your meeting" : "PawBreak"
+    item.button?.toolTip = "PawBreak"
     pauseItem.title =
       holdUntil != nil ? "End timed meeting" : paused ? "Resume reminders" : "Pause reminders"
     nudgeItem.state = nudging ? .on : .off
@@ -289,11 +274,17 @@ class Breaks: NSObject {
     if let holdUntil {
       scoreItem.title = "Meeting until " + holdUntil.formatted(date: .omitted, time: .shortened)
       item.button?.toolTip = scoreItem.title
+    } else if stage == .work, let reason = clock.holdReason {
+      switch reason {
+      case .meeting:
+        scoreItem.title = "On hold · Meeting detected"
+        item.button?.toolTip = "PawBreak will resume after your meeting"
+      case .video:
+        scoreItem.title = "On hold · Video playing"
+        item.button?.toolTip = "PawBreak will resume after playback"
+      }
     } else {
-      scoreItem.title =
-        held
-        ? "On hold · Meeting detected"
-        : "\(progress.gems) gems   ·   \(zones[progress.trails%zones.count])"
+      scoreItem.title = "\(progress.gems) gems   ·   \(zones[progress.trails%zones.count])"
     }
     updateWarning()
   }
@@ -326,24 +317,25 @@ class Breaks: NSObject {
     if !panel.isVisible { panel.orderFrontRegardless() }
   }
 
-  private func inMeeting() -> Bool {
+  private func currentHold() -> WorkClock.Hold? {
     if let until = holdUntil, Date() >= until { holdUntil = nil }
-    return holdUntil != nil || (protectMeetings && meetingDetected())
+    if holdUntil != nil || (protectMeetings && meetingDetected()) { return .meeting }
+    return watching() ? .video : nil
   }
 
   func tick() {
     if paused { return }
-    let meeting = inMeeting()
+    let hold = currentHold()
     switch stage {
     case .work:
       let idle = idleSeconds()
-      switch clock.tick(at: Date(), idle: idle, video: watching(), meeting: meeting) {
+      switch clock.tick(at: Date(), idle: idle, hold: hold) {
       case .invite: beginWalk(manual: false)
       case .naturalBreak: record(\.away)
       case .none: break
       }
     case .invite:
-      checkInvitation(meeting: meeting, expired: Date() >= end)
+      checkInvitation(hold: hold, expired: Date() >= end)
       return
     case .walk:
       remaining = max(0, min(300, Int(ceil(end.timeIntervalSinceNow))))
@@ -352,7 +344,7 @@ class Breaks: NSObject {
         if nudging { nudge.finish() }
         hide()
         stage = .returning
-        if !meeting && idleSeconds() < 2 { celebrate() }
+        if hold == nil && idleSeconds() < 2 { celebrate() }
       } else {
         for o in overlays {
           o.left = remaining
@@ -361,8 +353,8 @@ class Breaks: NSObject {
         if reduced { animate() }
       }
     case .returning:
-      if !meeting && idleSeconds() < 2 { celebrate() }
-    case .celebrate: if meeting || Date() >= end { skip() }
+      if hold == nil && idleSeconds() < 2 { celebrate() }
+    case .celebrate: if hold != nil || Date() >= end { skip() }
     }
     update()
   }

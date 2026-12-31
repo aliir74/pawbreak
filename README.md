@@ -27,13 +27,15 @@ This builds and signs the app locally, copies it to your Applications folder, an
 - PawBreak automatically skips the invitation after three minutes without a click. Petting either cat restarts the timer.
 - The invitation covers every display. Ending a walk early cancels the nudge. Neither skipping nor ending early awards gems.
 - Finish five minutes to earn five gems and advance to the next of six trails. The Watch nudge goes out at the finish. If you’re still away, the celebration waits for input. Open **Trail shop** from the celebration, choose **Back to work**, or let it close after five seconds.
-- The work timer pauses after a minute without input, unless an app keeps the display awake during playback. Five minutes away resets the work timer. **Pause reminders** pauses indefinitely and **Resume reminders** starts a fresh interval.
+- The work timer pauses after a minute without input outside a meeting or detected video. Five minutes away resets the work timer. **Pause reminders** pauses indefinitely and **Resume reminders** starts a fresh interval.
 
-## Meetings
+## Video and meetings
+
+PawBreak hides scheduled reminders during video playback, including Netflix in Ardia. Look for **▶** in the menu bar and **On hold · Video playing** in the menu. This works independently of the meeting setting. PawBreak recognizes WebKit and Chromium video signals that keep the display awake. Audio alone and generic keep-awake requests leave reminders on.
 
 **Hold reminders during meetings** is on by default. PawBreak checks whether the default camera is active. On macOS 14.2 and later it also checks for microphone use by common call apps and browsers, including Zoom, Teams, Slack, FaceTime, Safari, Chrome and Ardia. On older systems it checks the default microphone instead.
 
-Ardia and other Chromium browsers can tell macOS they have an active WebRTC connection. PawBreak holds reminders while that signal is present, even with the mic and camera off. Ordinary video playback still counts as work.
+Browsers can tell macOS they have an active WebRTC connection. PawBreak holds reminders while that signal is present, even with the mic and camera off.
 
 Recordings and non-call WebRTC connections can also trigger a hold. For meetings without a detectable signal, choose **Meeting for 30 minutes** or **Meeting for 1 hour** in the menu. **End timed meeting** ends the manual hold.
 
@@ -80,7 +82,7 @@ With a push URL set, PawBreak skips Reminders. It sends the push when the timer 
 
 ## Privacy
 
-PawBreak uses a timer and system idle time. Meeting detection checks device activity and macOS power assertions for active WebRTC connections. It never captures audio, video, screen content or keystrokes. Turn off **Hold reminders during meetings** to stop those checks. Your progress and daily counts stay on this Mac. There are no analytics or step tracking. The optional Watch nudge writes one reminder at a time to Apple Reminders, which iCloud syncs to your devices. If you set a push URL, PawBreak calls only that URL, once at the end of each walk.
+PawBreak uses a timer, system idle time and macOS power assertions for video playback. It never reads tab titles or URLs. Meeting detection checks device activity and macOS power assertions for active WebRTC connections. Turn off **Hold reminders during meetings** to stop the meeting checks. PawBreak never captures audio, video, screen content or keystrokes. Your progress and daily counts stay on this Mac. There are no analytics or step tracking. The optional Watch nudge writes one reminder at a time to Apple Reminders, which iCloud syncs to your devices. If you set a push URL, PawBreak calls only that URL, once at the end of each walk.
 
 To personalize the greeting, quit PawBreak, replace Sam with your name, then reopen the app.
 

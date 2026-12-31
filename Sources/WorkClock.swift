@@ -35,6 +35,24 @@ func meetingActive() -> Bool {
 func meetingActive(deviceInUse: Bool, assertions: [NSNumber: [[String: Any]]]?) -> Bool {
   deviceInUse || assertions.map(hasActiveWebRTC) == true
 }
+// WebKit also reports audio playback under this name. Only video keeps the display awake.
+func videoPlaying() -> Bool {
+  hasVideoPlayback(processAssertions())
+}
+func hasVideoPlayback(_ assertions: [NSNumber: [[String: Any]]]?) -> Bool {
+  guard let assertions else { return false }
+  return assertions.values.contains { entries in
+    entries.contains { entry in
+      guard entry[kIOPMAssertionLevelKey] as? Int == kIOPMAssertionLevelOn,
+        let type = entry[kIOPMAssertionTypeKey] as? String,
+        type == "PreventUserIdleDisplaySleep" || type == "NoDisplaySleepAssertion",
+        let name = entry[kIOPMAssertionNameKey] as? String
+      else { return false }
+      return name == "com.apple.WebCore: HTMLMediaElement playback" || name == "Video Wake Lock"
+    }
+  }
+}
+
 private func processAssertions() -> [NSNumber: [[String: Any]]]? {
   var raw: Unmanaged<CFDictionary>?
   IOPMCopyAssertionsByProcess(&raw)
@@ -117,7 +135,9 @@ struct WorkClock {
   static let warning = 30
   var remaining = interval
   private(set) var away = false
-  private(set) var held = false
+  enum Hold { case meeting, video }
+  private(set) var holdReason: Hold?
+  var held: Bool { holdReason != nil }
   private var grace = 0
   private var creditedAbsence = false
   private var lastPassiveWork: Date?
@@ -130,7 +150,7 @@ struct WorkClock {
     creditedAbsence = false
     remaining = Self.interval
     grace = 0
-    held = false
+    holdReason = nil
     away = false
   }
 
@@ -144,29 +164,26 @@ struct WorkClock {
     grace = 0
   }
 
-  mutating func hold() {
-    held = true
+  mutating func hold(_ reason: Hold) {
+    holdReason = reason
     away = false
     grace = 0
   }
 
-  mutating func tick(at now: Date, idle: Double, video: Bool, meeting: Bool) -> Event {
-    if meeting {
-      hold()
+  mutating func tick(at now: Date, idle: Double, hold reason: Hold?) -> Event {
+    if let reason {
+      hold(reason)
       remaining = max(0, remaining - 1)
       return .none
     }
-    // Calls and playback count as work even with no input. Each ends the previous absence.
-    if held || video {
-      notePassiveWork(at: now)
-    }
     if held {
-      held = false
+      notePassiveWork(at: now)
+      holdReason = nil
       // Give an overdue walk one minute, including a fresh 30-second warning.
       remaining = max(60, remaining)
     }
-    // A quiet call isn't an idle break. After it ends, wait for input if the desk is empty.
-    away = idle >= 60 && !video
+    // Only time after a call or video can count toward an idle break.
+    away = idle >= 60
     if idle < 60 { creditedAbsence = false }
     if away {
       let idleTime = min(idle, lastPassiveWork.map { now.timeIntervalSince($0) } ?? idle)
